@@ -331,6 +331,12 @@ async function main() {
           .string()
           .optional()
           .describe('The text content to create the document with.'),
+        parentFolderId: z
+          .string()
+          .optional()
+          .describe(
+            'The ID of the Drive folder to create it in (default: My Drive).',
+          ),
       },
     },
     docsService.create,
@@ -1297,6 +1303,12 @@ async function main() {
           .array(z.string().min(1))
           .optional()
           .describe('Titles of the tabs to create (default: one "Sheet1").'),
+        parentFolderId: z
+          .string()
+          .optional()
+          .describe(
+            'The ID of the Drive folder to create it in (default: My Drive).',
+          ),
       },
     },
     sheetsService.createSpreadsheet,
