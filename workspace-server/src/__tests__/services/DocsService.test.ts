@@ -24,6 +24,7 @@ describe('DocsService', () => {
   let docsService: DocsService;
   let mockAuthManager: jest.Mocked<AuthManager>;
   let mockDocsAPI: any;
+  let mockDriveAPI: any;
 
   beforeEach(() => {
     // Clear all mocks before each test
@@ -45,6 +46,8 @@ describe('DocsService', () => {
 
     // Mock the google constructors
     (google.docs as jest.Mock) = jest.fn().mockReturnValue(mockDocsAPI);
+    mockDriveAPI = { files: { create: jest.fn() } };
+    (google.drive as jest.Mock) = jest.fn().mockReturnValue(mockDriveAPI);
 
     // Create DocsService instance
     docsService = new DocsService(mockAuthManager);
@@ -60,6 +63,47 @@ describe('DocsService', () => {
   });
 
   describe('create', () => {
+    it('should create in the parent folder through Drive', async () => {
+      mockDriveAPI.files.create.mockResolvedValue({
+        data: { id: 'folder-doc-id', name: 'Test Title' },
+      });
+
+      const result = await docsService.create({
+        title: 'Test Title',
+        content: 'Hello',
+        parentFolderId: 'folder-1',
+      });
+
+      expect(mockDriveAPI.files.create).toHaveBeenCalledWith({
+        requestBody: {
+          name: 'Test Title',
+          mimeType: 'application/vnd.google-apps.document',
+          parents: ['folder-1'],
+        },
+        fields: 'id, name',
+        supportsAllDrives: true,
+      });
+      expect(mockDocsAPI.documents.create).not.toHaveBeenCalled();
+      expect(mockDocsAPI.documents.batchUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({ documentId: 'folder-doc-id' }),
+      );
+      expect(JSON.parse(result.content[0].text)).toEqual({
+        documentId: 'folder-doc-id',
+        title: 'Test Title',
+      });
+    });
+
+    it('should send no parents without parentFolderId', async () => {
+      mockDocsAPI.documents.create.mockResolvedValue({
+        data: { documentId: 'd', title: 'T' },
+      });
+      await docsService.create({ title: 'T' });
+      expect(mockDriveAPI.files.create).not.toHaveBeenCalled();
+      expect(mockDocsAPI.documents.create).toHaveBeenCalledWith({
+        requestBody: { title: 'T' },
+      });
+    });
+
     it('should create a blank document', async () => {
       const mockDoc = {
         data: {

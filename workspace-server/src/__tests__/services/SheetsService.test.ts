@@ -24,6 +24,7 @@ describe('SheetsService', () => {
   let sheetsService: SheetsService;
   let mockAuthManager: jest.Mocked<AuthManager>;
   let mockSheetsAPI: any;
+  let mockDriveAPI: any;
 
   beforeEach(() => {
     // Clear all mocks before each test
@@ -51,6 +52,8 @@ describe('SheetsService', () => {
 
     // Mock the google constructors
     (google.sheets as jest.Mock) = jest.fn().mockReturnValue(mockSheetsAPI);
+    mockDriveAPI = { files: { create: jest.fn() } };
+    (google.drive as jest.Mock) = jest.fn().mockReturnValue(mockDriveAPI);
 
     // Create SheetsService instance
     sheetsService = new SheetsService(mockAuthManager);
@@ -820,6 +823,41 @@ describe('SheetsService', () => {
         url: 'https://docs.google.com/spreadsheets/d/new-id',
         sheets: [{ sheetId: 0, title: 'Q1' }],
       });
+    });
+
+    it('createSpreadsheet with parentFolderId creates through Drive with parents', async () => {
+      mockDriveAPI.files.create.mockResolvedValue({
+        data: { id: 'new-id', webViewLink: 'https://example/new-id' },
+      });
+      mockSheetsAPI.spreadsheets.get.mockResolvedValue({
+        data: { sheets: [{ properties: { sheetId: 0, title: 'Q1' } }] },
+      });
+      const result = await sheetsService.createSpreadsheet({
+        title: 'Budget',
+        sheetTitles: ['Q1'],
+        parentFolderId: 'folder-1',
+      });
+      expect(mockDriveAPI.files.create).toHaveBeenCalledWith({
+        requestBody: {
+          name: 'Budget',
+          mimeType: 'application/vnd.google-apps.spreadsheet',
+          parents: ['folder-1'],
+        },
+        fields: 'id, webViewLink',
+        supportsAllDrives: true,
+      });
+      expect(mockSheetsAPI.spreadsheets.create).not.toHaveBeenCalled();
+      expect(body(result)).toEqual({
+        spreadsheetId: 'new-id',
+        url: 'https://example/new-id',
+        sheets: [{ sheetId: 0, title: 'Q1' }],
+      });
+    });
+
+    it('createSpreadsheet without parentFolderId sends no parents', async () => {
+      mockSheetsAPI.spreadsheets.create.mockResolvedValue({ data: {} });
+      await sheetsService.createSpreadsheet({ title: 'Budget' });
+      expect(mockDriveAPI.files.create).not.toHaveBeenCalled();
     });
 
     it('createSpreadsheet rejects duplicate tab titles', async () => {
