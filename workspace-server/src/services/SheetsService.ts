@@ -696,9 +696,11 @@ export class SheetsService {
   public createSpreadsheet = async ({
     title,
     sheetTitles,
+    parentFolderId,
   }: {
     title: string;
     sheetTitles?: string[];
+    parentFolderId?: string;
   }) => {
     logToFile(`[SheetsService] Starting createSpreadsheet, title: ${title}`);
     try {
@@ -707,6 +709,55 @@ export class SheetsService {
         throw new Error('sheetTitles must be unique.');
       }
       const sheets = await this.getSheetsClient();
+      if (parentFolderId) {
+        // The Sheets API cannot set a parent, so a create in a folder goes through Drive.
+        const drive = google.drive({
+          version: 'v3',
+          ...gaxiosOptions,
+          auth: await this.authManager.getAuthenticatedClient(),
+        });
+        const file = await drive.files.create({
+          requestBody: {
+            name: title,
+            mimeType: 'application/vnd.google-apps.spreadsheet',
+            parents: [parentFolderId],
+          },
+          fields: 'id, webViewLink',
+          supportsAllDrives: true,
+        });
+        const spreadsheetId = file.data.id!;
+        if (sheetTitles?.length) {
+          // Drive creates one default tab (sheetId 0): rename it, add the rest.
+          await sheets.spreadsheets.batchUpdate({
+            spreadsheetId,
+            requestBody: {
+              requests: [
+                {
+                  updateSheetProperties: {
+                    properties: { sheetId: 0, title: sheetTitles[0] },
+                    fields: 'title',
+                  },
+                },
+                ...sheetTitles.slice(1).map((t) => ({
+                  addSheet: { properties: { title: t } },
+                })),
+              ],
+            },
+          });
+        }
+        const created = await sheets.spreadsheets.get({
+          spreadsheetId,
+          fields: 'sheets.properties(sheetId,title)',
+        });
+        return this.jsonResult({
+          spreadsheetId,
+          url: file.data.webViewLink,
+          sheets: (created.data.sheets ?? []).map((s) => ({
+            sheetId: s.properties?.sheetId,
+            title: s.properties?.title,
+          })),
+        });
+      }
       const response = await sheets.spreadsheets.create({
         requestBody: {
           properties: { title },

@@ -319,9 +319,11 @@ export class DocsService {
   public create = async ({
     title,
     content,
+    parentFolderId,
   }: {
     title: string;
     content?: string;
+    parentFolderId?: string;
   }) => {
     logToFile(
       `[DocsService] Starting create with title: ${title}, content: ${content ? 'true' : 'false'}`,
@@ -329,12 +331,34 @@ export class DocsService {
     try {
       logToFile('[DocsService] Calling docs.documents.create');
       const docs = await this.getDocsClient();
-      const doc = await docs.documents.create({
-        requestBody: { title },
-      });
-      logToFile('[DocsService] docs.documents.create finished');
-      const documentId = doc.data.documentId!;
-      const docTitle = doc.data.title!;
+      // The Docs API cannot set a parent, so a create in a folder goes through Drive.
+      let documentId: string;
+      let docTitle: string;
+      if (parentFolderId) {
+        const drive = google.drive({
+          version: 'v3',
+          ...gaxiosOptions,
+          auth: await this.authManager.getAuthenticatedClient(),
+        });
+        const file = await drive.files.create({
+          requestBody: {
+            name: title,
+            mimeType: 'application/vnd.google-apps.document',
+            parents: [parentFolderId],
+          },
+          fields: 'id, name',
+          supportsAllDrives: true,
+        });
+        documentId = file.data.id!;
+        docTitle = file.data.name!;
+      } else {
+        const doc = await docs.documents.create({
+          requestBody: { title },
+        });
+        documentId = doc.data.documentId!;
+        docTitle = doc.data.title!;
+      }
+      logToFile('[DocsService] document created');
 
       // Insert content if provided
       if (content) {
