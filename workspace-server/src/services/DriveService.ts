@@ -10,7 +10,11 @@ import { AuthManager } from '../auth/AuthManager';
 import { logToFile } from '../utils/logger';
 import { gaxiosOptions } from '../utils/GaxiosConfig';
 import { escapeQueryString } from '../utils/DriveQueryBuilder';
-import { driveUploadFileSchema, extractDocumentId } from '../utils/validation';
+import {
+  driveUpdateFileSchema,
+  driveUploadFileSchema,
+  extractDocumentId,
+} from '../utils/validation';
 import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -26,6 +30,7 @@ const UPLOADS_DIR_ENV_VAR = 'WORKSPACE_UPLOADS_DIR';
 const UPLOAD_ID_PATTERN = /^upl_[0-9a-f]{32}$/;
 
 type DriveUploadFileInput = z.infer<typeof driveUploadFileSchema>;
+type DriveUpdateFileInput = z.infer<typeof driveUpdateFileSchema>;
 
 const MIN_DRIVE_ID_LENGTH = 25;
 
@@ -658,6 +663,110 @@ export class DriveService {
       }
     } catch (error) {
       return this.handleError('drive.uploadFile', error);
+    } finally {
+      if (claimedPath) {
+        await fs.promises.rm(claimedPath, { force: true });
+      }
+    }
+  };
+
+  public updateFile = async ({
+    fileId,
+    uploadId,
+    mimeType,
+  }: DriveUpdateFileInput) => {
+    logToFile(`Updating Drive file: ${fileId}`);
+    let claimedPath: string | undefined;
+    try {
+      const uploadsDir = process.env[UPLOADS_DIR_ENV_VAR];
+      if (!uploadsDir) {
+        throw new Error(
+          `drive.updateFile needs the mcp-gateway upload store: ${UPLOADS_DIR_ENV_VAR} is not set.`,
+        );
+      }
+      if (!UPLOAD_ID_PATTERN.test(uploadId)) {
+        throw new Error(`Unknown or already used uploadId: ${uploadId}`);
+      }
+
+      const drive = await this.getDriveClient();
+      const existing = await drive.files.get({
+        fileId: extractDocumentId(fileId),
+        fields: 'id, mimeType',
+        supportsAllDrives: true,
+      });
+      const existingMimeType = existing.data.mimeType;
+      const specializedTool =
+        existingMimeType === 'application/vnd.google-apps.document'
+          ? 'docs_*'
+          : existingMimeType === 'application/vnd.google-apps.spreadsheet'
+            ? 'sheets_*'
+            : existingMimeType === 'application/vnd.google-apps.presentation'
+              ? 'slides_*'
+              : undefined;
+      if (specializedTool) {
+        throw new Error(
+          `drive_updateFile cannot update a Google file of this type; use ${specializedTool} to edit it instead, then retry the appropriate operation.`,
+        );
+      }
+      if (existingMimeType === 'application/vnd.google-apps.folder') {
+        throw new Error(
+          'drive_updateFile cannot update a folder; use drive_* to manage the folder instead, then retry with a file.',
+        );
+      }
+
+      const claiming = path.join(
+        uploadsDir,
+        `${uploadId}.claimed-${randomBytes(8).toString('hex')}`,
+      );
+      try {
+        await fs.promises.rename(path.join(uploadsDir, uploadId), claiming);
+      } catch (renameError) {
+        if ((renameError as NodeJS.ErrnoException).code === 'ENOENT') {
+          throw new Error(`Unknown or already used uploadId: ${uploadId}`);
+        }
+        throw renameError;
+      }
+      claimedPath = claiming;
+
+      if (!(await fs.promises.lstat(claimedPath)).isFile()) {
+        throw new Error(`Upload is not a file: ${uploadId}`);
+      }
+      const handle = await fs.promises.open(
+        claimedPath,
+        fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0),
+      );
+      try {
+        const stats = await handle.stat();
+        if (!stats.isFile()) {
+          throw new Error(`Upload is not a file: ${uploadId}`);
+        }
+        if (stats.size > MAX_UPLOAD_SIZE_BYTES) {
+          throw new Error(
+            `File size (${(stats.size / 1024 / 1024).toFixed(2)}MB) exceeds the maximum allowed limit of ${MAX_UPLOAD_SIZE_BYTES / 1024 / 1024}MB.`,
+          );
+        }
+        const updated = await drive.files.update({
+          fileId: extractDocumentId(fileId),
+          media: {
+            mimeType: mimeType || 'application/octet-stream',
+            body: handle.createReadStream({ autoClose: false }),
+          },
+          fields: 'id, name, mimeType, modifiedTime, webViewLink',
+          supportsAllDrives: true,
+        });
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: JSON.stringify(updated.data),
+            },
+          ],
+        };
+      } finally {
+        await handle.close();
+      }
+    } catch (error) {
+      return this.handleError('drive.updateFile', error);
     } finally {
       if (claimedPath) {
         await fs.promises.rm(claimedPath, { force: true });
