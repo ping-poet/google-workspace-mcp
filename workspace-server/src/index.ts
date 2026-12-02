@@ -47,6 +47,7 @@ import { SheetsService } from './services/SheetsService';
 import { TasksService } from './services/TasksService';
 import { GMAIL_SEARCH_MAX_RESULTS } from './utils/constants';
 import {
+  driveUpdateFileSchema,
   driveUploadFileSchema,
   gmailAttachmentSchema,
 } from './utils/validation';
@@ -1569,6 +1570,16 @@ async function main() {
       inputSchema: driveUploadFileSchema.shape,
     },
     driveService.uploadFile,
+  );
+
+  registerTool(
+    'drive.updateFile',
+    {
+      description:
+        'Replaces the content of an existing Drive file in place from the mcp-gateway upload store. Google Docs, Sheets, Slides, and folders require their specialized tools. Returns id, name, mimeType, modifiedTime, and webViewLink.',
+      inputSchema: driveUpdateFileSchema.shape,
+    },
+    driveService.updateFile,
   );
 
   registerTool(
