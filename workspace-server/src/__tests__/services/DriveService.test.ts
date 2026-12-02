@@ -514,15 +514,15 @@ describe('DriveService', () => {
         });
 
         expect(errorOf(result)).toMatch(/drive_updateFile/);
-         expect(errorOf(result)).toMatch(
-           mimeType === 'application/vnd.google-apps.document'
-             ? /docs_\*.*retry/
-             : mimeType === 'application/vnd.google-apps.spreadsheet'
-               ? /sheets_\*.*retry/
-               : mimeType === 'application/vnd.google-apps.presentation'
-                 ? /slides_\*.*retry/
-                 : /drive_search.*retry.*file/,
-         );
+        expect(errorOf(result)).toMatch(
+          mimeType === 'application/vnd.google-apps.document'
+            ? /docs_\*.*retry/
+            : mimeType === 'application/vnd.google-apps.spreadsheet'
+              ? /sheets_\*.*retry/
+              : mimeType === 'application/vnd.google-apps.presentation'
+                ? /slides_\*.*retry/
+                : /drive_search.*retry.*file/,
+        );
         expect(mockDriveAPI.files.update).not.toHaveBeenCalled();
       },
     );

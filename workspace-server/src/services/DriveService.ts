@@ -748,7 +748,8 @@ export class DriveService {
         const updated = await drive.files.update({
           fileId: extractDocumentId(fileId),
           media: {
-            mimeType: mimeType || existingMimeType || 'application/octet-stream',
+            mimeType:
+              mimeType || existingMimeType || 'application/octet-stream',
             body: handle.createReadStream({ autoClose: false }),
           },
           fields: 'id, name, mimeType, modifiedTime, webViewLink',
