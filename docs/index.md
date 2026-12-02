@@ -136,6 +136,8 @@ to write the edit as a suggestion instead of editing directly.
 - `gmail.sendDraft`: Send a previously created draft email.
 - `gmail.listLabels`: List all Gmail labels in the user's mailbox.
 - `gmail.createLabel`: Create a new Gmail label.
+- `WORKSPACE_GMAIL_API_URL`: Replaces the Gmail API root URL. The server sends
+  the OAuth bearer token to the host it names, so use it for the benchmark only.
 
 ### Time
 
