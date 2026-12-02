@@ -134,6 +134,7 @@ When a feature group is disabled:
 
 - `drive.createFolder`
 - `drive.uploadFile`
+- `drive.updateFile`
 - `drive.moveFile`
 - `drive.trashFile`
 - `drive.renameFile`

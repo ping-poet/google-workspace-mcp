@@ -92,6 +92,17 @@ export const driveUploadFileSchema = z.object({
     ),
 });
 
+export const driveUpdateFileSchema = z.object({
+  fileId: z.string().describe('The ID of the file to update.'),
+  uploadId: z
+    .string()
+    .describe('The upload store ID containing replacement content.'),
+  mimeType: z
+    .string()
+    .optional()
+    .describe('The replacement content MIME type.'),
+});
+
 /**
  * ISO 8601 datetime validation schema
  * Accepts formats like:

@@ -87,6 +87,9 @@ to write the edit as a suggestion instead of editing directly.
   the directory in `WORKSPACE_UPLOADS_DIR`, and the tool returns an error when
   that is unset. It needs `name`, which the gateway fills in with the filename
   given at upload.
+- `drive.updateFile`: Replaces an existing Drive file's content in place from
+  the mcp-gateway upload store, preserving its ID and metadata. Google Docs,
+  Sheets, Slides, and folders require their specialized tools.
 - `drive.trashFile`: Moves a file or folder to the trash in Google Drive.
 - `drive.renameFile`: Renames a file or folder in Google Drive.
 - `drive.getComments`: Retrieves every comment on a file, with the quoted text
