@@ -476,6 +476,27 @@ describe('DriveService', () => {
       expect(remaining()).toEqual([]);
     });
 
+    it('preserves the existing MIME type when mimeType is omitted', async () => {
+      upload(UPLOAD_ID, '# revised');
+      mockDriveAPI.files.get.mockResolvedValueOnce({
+        data: { id: 'file1', mimeType: 'text/markdown' },
+      });
+      mockDriveAPI.files.update.mockResolvedValueOnce({
+        data: { id: 'file1', mimeType: 'text/markdown' },
+      });
+
+      await driveService.updateFile({
+        fileId: 'file1',
+        uploadId: UPLOAD_ID,
+      });
+
+      expect(mockDriveAPI.files.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          media: { mimeType: 'text/markdown', body: expect.anything() },
+        }),
+      );
+    });
+
     it.each([
       'application/vnd.google-apps.document',
       'application/vnd.google-apps.spreadsheet',
@@ -493,15 +514,15 @@ describe('DriveService', () => {
         });
 
         expect(errorOf(result)).toMatch(/drive_updateFile/);
-        expect(errorOf(result)).toMatch(
-          mimeType === 'application/vnd.google-apps.document'
-            ? /docs_\*/
-            : mimeType === 'application/vnd.google-apps.spreadsheet'
-              ? /sheets_\*/
-              : mimeType === 'application/vnd.google-apps.presentation'
-                ? /slides_\*/
-                : /folder/,
-        );
+         expect(errorOf(result)).toMatch(
+           mimeType === 'application/vnd.google-apps.document'
+             ? /docs_\*.*retry/
+             : mimeType === 'application/vnd.google-apps.spreadsheet'
+               ? /sheets_\*.*retry/
+               : mimeType === 'application/vnd.google-apps.presentation'
+                 ? /slides_\*.*retry/
+                 : /drive_search.*retry.*file/,
+         );
         expect(mockDriveAPI.files.update).not.toHaveBeenCalled();
       },
     );
