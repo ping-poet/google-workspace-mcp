@@ -710,7 +710,7 @@ export class DriveService {
       }
       if (existingMimeType === 'application/vnd.google-apps.folder') {
         throw new Error(
-          'drive_updateFile cannot update a folder; use drive_* to manage the folder instead, then retry with a file.',
+          'drive_updateFile cannot update a folder; use drive_search to find a file inside it, then retry with that file.',
         );
       }
 
@@ -748,7 +748,7 @@ export class DriveService {
         const updated = await drive.files.update({
           fileId: extractDocumentId(fileId),
           media: {
-            mimeType: mimeType || 'application/octet-stream',
+            mimeType: mimeType || existingMimeType || 'application/octet-stream',
             body: handle.createReadStream({ autoClose: false }),
           },
           fields: 'id, name, mimeType, modifiedTime, webViewLink',
