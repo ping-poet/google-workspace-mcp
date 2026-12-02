@@ -457,6 +457,7 @@ describe('DriveService', () => {
       const result = await driveService.updateFile({
         fileId: 'file1',
         uploadId: UPLOAD_ID,
+        mimeType: 'text/markdown',
       });
 
       expect(mockDriveAPI.files.update).toHaveBeenCalledWith({
