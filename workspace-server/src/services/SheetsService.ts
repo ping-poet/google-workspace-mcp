@@ -253,10 +253,12 @@ export class SheetsService {
     spreadsheetId,
     range,
     values,
+    valueInputOption = 'USER_ENTERED',
   }: {
     spreadsheetId: string;
     range: string;
     values: CellValue[][];
+    valueInputOption?: 'USER_ENTERED' | 'RAW';
   }) => {
     logToFile(
       `[SheetsService] Starting updateRange for spreadsheet: ${spreadsheetId}, range: ${range}`,
@@ -265,12 +267,10 @@ export class SheetsService {
       const id = extractDocId(spreadsheetId) || spreadsheetId;
 
       const sheets = await this.getSheetsClient();
-      // Always RAW, never USER_ENTERED: a string that looks like a formula is
-      // stored as literal text, so a write cannot make Sheets evaluate it.
       const response = await sheets.spreadsheets.values.update({
         spreadsheetId: id,
         range: range,
-        valueInputOption: 'RAW',
+        valueInputOption,
         requestBody: { range: range, majorDimension: 'ROWS', values: values },
       });
 
@@ -309,10 +309,12 @@ export class SheetsService {
     spreadsheetId,
     range,
     values,
+    valueInputOption = 'USER_ENTERED',
   }: {
     spreadsheetId: string;
     range: string;
     values: CellValue[][];
+    valueInputOption?: 'USER_ENTERED' | 'RAW';
   }) => {
     logToFile(
       `[SheetsService] Starting appendRows for spreadsheet: ${spreadsheetId}, range: ${range}`,
@@ -322,11 +324,10 @@ export class SheetsService {
 
       const sheets = await this.getSheetsClient();
       // INSERT_ROWS so rows below the table are pushed down, not overwritten.
-      // Always RAW, never USER_ENTERED, for the same reason as updateRange.
       const response = await sheets.spreadsheets.values.append({
         spreadsheetId: id,
         range: range,
-        valueInputOption: 'RAW',
+        valueInputOption,
         insertDataOption: 'INSERT_ROWS',
         requestBody: { majorDimension: 'ROWS', values: values },
       });
@@ -956,12 +957,14 @@ export class SheetsService {
     row,
     count = 1,
     values,
+    valueInputOption = 'USER_ENTERED',
   }: {
     spreadsheetId: string;
     sheetName: string;
     row: number;
     count?: number;
     values?: CellValue[][];
+    valueInputOption?: 'USER_ENTERED' | 'RAW';
   }) => {
     logToFile(
       `[SheetsService] Starting insertRows for spreadsheet: ${spreadsheetId}, sheet: ${sheetName}, row: ${row}`,
@@ -1016,7 +1019,7 @@ export class SheetsService {
         const response = await sheets.spreadsheets.values.update({
           spreadsheetId: id,
           range: `${quoted}!A${row}`,
-          valueInputOption: 'RAW',
+          valueInputOption,
           requestBody: { majorDimension: 'ROWS', values },
         });
         result.updatedRange = response.data.updatedRange;
