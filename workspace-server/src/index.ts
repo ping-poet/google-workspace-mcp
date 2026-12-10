@@ -1143,21 +1143,21 @@ async function main() {
   const cellValues = z
     .array(z.array(z.union([z.string(), z.number(), z.boolean()])))
     .describe(
-      'Rows of cell values, e.g. [["Acme", "acme@example.com", 120]]. By default values are written as-is (RAW): numbers and booleans are stored as such, but strings like "=SUM(A1:A3)" are stored as literal text. Set valueInputOption to USER_ENTERED to write formulas.',
+      'Rows of cell values, e.g. [["Acme", "acme@example.com", 120]]. By default (valueInputOption USER_ENTERED) values are parsed as if typed into the UI: strings like "=SUM(A1:A3)" become formulas and "120" becomes a number.',
     );
 
   const valueInputOption = z
-    .enum(['RAW', 'USER_ENTERED'])
+    .enum(['USER_ENTERED', 'RAW'])
     .optional()
     .describe(
-      'RAW (default) stores strings as literal text. USER_ENTERED evaluates strings that start with "=" as formulas and parses numeric strings as numbers. Formulas that fetch from a URL or another spreadsheet (IMPORTXML, IMPORTRANGE, IMAGE, ...) are refused and nothing is written.',
+      'How values are interpreted. USER_ENTERED (default) parses them as if typed into the UI, so formulas are evaluated and numeric strings become numbers. RAW stores strings as literal text.',
     );
 
   registerTool(
     'sheets.updateRange',
     {
       description:
-        'Writes values to a range in a Google Sheets spreadsheet, replacing what is there. Values are written as-is (RAW) unless valueInputOption is USER_ENTERED, which evaluates formulas.',
+        'Writes values to a range in a Google Sheets spreadsheet, replacing what is there. Values are parsed as if typed into the UI by default (formulas are evaluated); set valueInputOption to RAW to store strings as literal text.',
       inputSchema: {
         spreadsheetId: z.string().describe('The ID or URL of the spreadsheet.'),
         range: z
@@ -1176,7 +1176,7 @@ async function main() {
     'sheets.appendRows',
     {
       description:
-        'Appends rows after the last row of a table in a Google Sheets spreadsheet, inserting new rows rather than overwriting. Values are written as-is (RAW) unless valueInputOption is USER_ENTERED, which evaluates formulas.',
+        'Appends rows after the last row of a table in a Google Sheets spreadsheet, inserting new rows rather than overwriting. Values are parsed as if typed into the UI by default (formulas are evaluated); set valueInputOption to RAW to store strings as literal text.',
       inputSchema: {
         spreadsheetId: z.string().describe('The ID or URL of the spreadsheet.'),
         range: z
@@ -1439,7 +1439,7 @@ async function main() {
     'sheets.insertRows',
     {
       description:
-        'Inserts blank rows at a position in a named tab of a Google Sheets spreadsheet, pushing existing rows down, and optionally writes values into them. New rows take the formatting of the row above. Values are written as literal text (RAW) unless valueInputOption is USER_ENTERED, which evaluates formulas. Returns the inserted range and counts, not cell contents.',
+        'Inserts blank rows at a position in a named tab of a Google Sheets spreadsheet, pushing existing rows down, and optionally writes values into them. New rows take the formatting of the row above. Values are parsed as if typed into the UI by default (formulas are evaluated); set valueInputOption to RAW to store strings as literal text. Returns the inserted range and counts, not cell contents.',
       inputSchema: {
         spreadsheetId: z.string().describe('The ID or URL of the spreadsheet.'),
         sheetName: z.string().min(1).describe('The title of the tab.'),

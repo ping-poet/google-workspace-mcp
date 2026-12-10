@@ -54,10 +54,9 @@ to write the edit as a suggestion instead of editing directly.
   spreadsheet.
 - `sheets.getMetadata`: Gets metadata about a Google Sheets spreadsheet.
 - `sheets.updateRange`: Writes values to a range in a Google Sheets spreadsheet.
-  Values are written as-is (RAW) by default: strings are stored as literal text.
-  Set `valueInputOption` to `USER_ENTERED` to write formulas; formulas that
-  fetch from a URL or another spreadsheet (`IMPORTXML`, `IMAGE`, ...) are
-  refused.
+  `valueInputOption` is `USER_ENTERED` (default: formulas are evaluated, dates
+  and numbers parsed) or `RAW` (strings stored as literal text). The server
+  applies no formula policy; that lives in the gateway.
 - `sheets.appendRows`: Appends rows after the last row of a table in a Google
   Sheets spreadsheet. Takes `valueInputOption` like `sheets.updateRange`.
 - `sheets.insertRows`: Inserts rows at a position in a named tab and optionally
