@@ -414,26 +414,6 @@ describe('SheetsService', () => {
       });
     });
 
-    it('should write as RAW even when the caller passes valueInputOption USER_ENTERED', async () => {
-      mockSheetsAPI.spreadsheets.values.update.mockResolvedValue({ data: {} });
-
-      // valueInputOption is not part of the tool's input; a caller that sends
-      // it anyway must not be able to switch the write to USER_ENTERED.
-      await sheetsService.updateRange({
-        spreadsheetId: 'test-id',
-        range: 'A1',
-        values: [['=1+1']],
-        valueInputOption: 'USER_ENTERED',
-      } as Parameters<typeof sheetsService.updateRange>[0]);
-
-      expect(mockSheetsAPI.spreadsheets.values.update).toHaveBeenCalledWith(
-        expect.objectContaining({ valueInputOption: 'RAW' }),
-      );
-      expect(mockSheetsAPI.spreadsheets.values.update).not.toHaveBeenCalledWith(
-        expect.objectContaining({ valueInputOption: 'USER_ENTERED' }),
-      );
-    });
-
     it('should handle errors gracefully', async () => {
       mockSheetsAPI.spreadsheets.values.update.mockRejectedValue(
         new Error('The caller does not have permission'),
@@ -494,24 +474,6 @@ describe('SheetsService', () => {
         updatedColumns: 3,
         updatedCells: 6,
       });
-    });
-
-    it('should write as RAW even when the caller passes valueInputOption USER_ENTERED', async () => {
-      mockSheetsAPI.spreadsheets.values.append.mockResolvedValue({ data: {} });
-
-      await sheetsService.appendRows({
-        spreadsheetId: 'test-id',
-        range: 'A1',
-        values: [['=1+1']],
-        valueInputOption: 'USER_ENTERED',
-      } as Parameters<typeof sheetsService.appendRows>[0]);
-
-      expect(mockSheetsAPI.spreadsheets.values.append).toHaveBeenCalledWith(
-        expect.objectContaining({ valueInputOption: 'RAW' }),
-      );
-      expect(mockSheetsAPI.spreadsheets.values.append).not.toHaveBeenCalledWith(
-        expect.objectContaining({ valueInputOption: 'USER_ENTERED' }),
-      );
     });
 
     it('should handle errors gracefully', async () => {
@@ -1196,6 +1158,127 @@ describe('SheetsService', () => {
         sortColumn: 'F',
       });
       expect(body(result).error).toContain('outside the range');
+      expect(mockSheetsAPI.spreadsheets.batchUpdate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('valueInputOption', () => {
+    const tabs = {
+      data: { sheets: [{ properties: { sheetId: 42, title: 'Vendors' } }] },
+    };
+    const evil = '=IMPORTXML("https://example.com";A1)';
+
+    beforeEach(() => {
+      mockSheetsAPI.spreadsheets.get.mockResolvedValue(tabs);
+      mockSheetsAPI.spreadsheets.batchUpdate.mockResolvedValue({ data: {} });
+      mockSheetsAPI.spreadsheets.values.update.mockResolvedValue({ data: {} });
+      mockSheetsAPI.spreadsheets.values.append.mockResolvedValue({ data: {} });
+    });
+
+    const calls: Array<
+      [string, (v: any[][], opt?: string) => Promise<any>, () => any]
+    > = [
+      [
+        'updateRange',
+        (values, valueInputOption) =>
+          sheetsService.updateRange({
+            spreadsheetId: 'test-id',
+            range: 'A1',
+            values,
+            ...(valueInputOption && { valueInputOption }),
+          } as any),
+        () => mockSheetsAPI.spreadsheets.values.update,
+      ],
+      [
+        'appendRows',
+        (values, valueInputOption) =>
+          sheetsService.appendRows({
+            spreadsheetId: 'test-id',
+            range: 'A1',
+            values,
+            ...(valueInputOption && { valueInputOption }),
+          } as any),
+        () => mockSheetsAPI.spreadsheets.values.append,
+      ],
+      [
+        'insertRows',
+        (values, valueInputOption) =>
+          sheetsService.insertRows({
+            spreadsheetId: 'test-id',
+            sheetName: 'Vendors',
+            row: 2,
+            count: values.length,
+            values,
+            ...(valueInputOption && { valueInputOption }),
+          } as any),
+        () => mockSheetsAPI.spreadsheets.values.update,
+      ],
+    ];
+
+    describe.each(calls)('%s', (_name, run, api) => {
+      it('writes RAW by default, formulas included', async () => {
+        await run([[evil]]);
+        expect(api()).toHaveBeenCalledWith(
+          expect.objectContaining({ valueInputOption: 'RAW' }),
+        );
+      });
+
+      it('writes RAW when asked for RAW, without scanning', async () => {
+        await run([[evil]], 'RAW');
+        expect(api()).toHaveBeenCalledWith(
+          expect.objectContaining({ valueInputOption: 'RAW' }),
+        );
+      });
+
+      it('passes an ordinary formula through as USER_ENTERED', async () => {
+        await run([['Total', '=SUM(A1:A3)', 5]], 'USER_ENTERED');
+        expect(api()).toHaveBeenCalledWith(
+          expect.objectContaining({
+            valueInputOption: 'USER_ENTERED',
+            requestBody: expect.objectContaining({
+              values: [['Total', '=SUM(A1:A3)', 5]],
+            }),
+          }),
+        );
+      });
+
+      it('refuses the whole write when a formula fetches a URL', async () => {
+        const result = await run(
+          [
+            ['ok', '=SUM(A1:A3)'],
+            ['x', evil],
+          ],
+          'USER_ENTERED',
+        );
+        const { error } = JSON.parse(result.content[0].text);
+        expect(error).toContain('IMPORTXML');
+        expect(error).toContain('values[1][1]');
+        expect(api()).not.toHaveBeenCalled();
+      });
+
+      it('refuses a formula with unbalanced quotes', async () => {
+        const result = await run([['="abc']], 'USER_ENTERED');
+        expect(JSON.parse(result.content[0].text).error).toMatch(/quote/i);
+        expect(api()).not.toHaveBeenCalled();
+      });
+
+      it('refuses a valueInputOption other than RAW or USER_ENTERED', async () => {
+        const result = await run([['x']], 'INPUT_VALUE_OPTION_UNSPECIFIED');
+        expect(JSON.parse(result.content[0].text).error).toContain(
+          'valueInputOption',
+        );
+        expect(api()).not.toHaveBeenCalled();
+      });
+    });
+
+    it('insertRows inserts nothing when a formula is refused', async () => {
+      await sheetsService.insertRows({
+        spreadsheetId: 'test-id',
+        sheetName: 'Vendors',
+        row: 2,
+        values: [[evil]],
+        valueInputOption: 'USER_ENTERED',
+      } as any);
       expect(mockSheetsAPI.spreadsheets.batchUpdate).not.toHaveBeenCalled();
     });
   });
