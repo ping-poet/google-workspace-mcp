@@ -1143,14 +1143,21 @@ async function main() {
   const cellValues = z
     .array(z.array(z.union([z.string(), z.number(), z.boolean()])))
     .describe(
-      'Rows of cell values, e.g. [["Acme", "acme@example.com", 120]]. Values are written as-is (RAW): numbers and booleans are stored as such, but strings like "=SUM(A1:A3)" are stored as literal text, not evaluated as formulas.',
+      'Rows of cell values, e.g. [["Acme", "acme@example.com", 120]]. By default values are written as-is (RAW): numbers and booleans are stored as such, but strings like "=SUM(A1:A3)" are stored as literal text. Set valueInputOption to USER_ENTERED to write formulas.',
+    );
+
+  const valueInputOption = z
+    .enum(['RAW', 'USER_ENTERED'])
+    .optional()
+    .describe(
+      'RAW (default) stores strings as literal text. USER_ENTERED evaluates strings that start with "=" as formulas and parses numeric strings as numbers. Formulas that fetch from a URL or another spreadsheet (IMPORTXML, IMPORTRANGE, IMAGE, ...) are refused and nothing is written.',
     );
 
   registerTool(
     'sheets.updateRange',
     {
       description:
-        'Writes values to a range in a Google Sheets spreadsheet, replacing what is there. Values are written as-is (RAW), so a string is stored as literal text rather than being evaluated as a formula.',
+        'Writes values to a range in a Google Sheets spreadsheet, replacing what is there. Values are written as-is (RAW) unless valueInputOption is USER_ENTERED, which evaluates formulas.',
       inputSchema: {
         spreadsheetId: z.string().describe('The ID or URL of the spreadsheet.'),
         range: z
@@ -1159,6 +1166,7 @@ async function main() {
             'The A1 notation range to write (e.g., "Sheet1!A2:C3"). Writing starts at its top-left cell.',
           ),
         values: cellValues,
+        valueInputOption,
       },
     },
     sheetsService.updateRange,
@@ -1168,7 +1176,7 @@ async function main() {
     'sheets.appendRows',
     {
       description:
-        'Appends rows after the last row of a table in a Google Sheets spreadsheet, inserting new rows rather than overwriting. Values are written as-is (RAW), so a string is stored as literal text rather than being evaluated as a formula.',
+        'Appends rows after the last row of a table in a Google Sheets spreadsheet, inserting new rows rather than overwriting. Values are written as-is (RAW) unless valueInputOption is USER_ENTERED, which evaluates formulas.',
       inputSchema: {
         spreadsheetId: z.string().describe('The ID or URL of the spreadsheet.'),
         range: z
@@ -1177,6 +1185,7 @@ async function main() {
             'An A1 notation range in the table to append to (e.g., "Sheet1!A1"). The rows go after the last row of the table it finds there.',
           ),
         values: cellValues,
+        valueInputOption,
       },
     },
     sheetsService.appendRows,
@@ -1430,7 +1439,7 @@ async function main() {
     'sheets.insertRows',
     {
       description:
-        'Inserts blank rows at a position in a named tab of a Google Sheets spreadsheet, pushing existing rows down, and optionally writes values into them. New rows take the formatting of the row above. Values are written as literal text (RAW), so formulas are not evaluated. Returns the inserted range and counts, not cell contents.',
+        'Inserts blank rows at a position in a named tab of a Google Sheets spreadsheet, pushing existing rows down, and optionally writes values into them. New rows take the formatting of the row above. Values are written as literal text (RAW) unless valueInputOption is USER_ENTERED, which evaluates formulas. Returns the inserted range and counts, not cell contents.',
       inputSchema: {
         spreadsheetId: z.string().describe('The ID or URL of the spreadsheet.'),
         sheetName: z.string().min(1).describe('The title of the tab.'),
@@ -1453,6 +1462,7 @@ async function main() {
           .describe(
             'Optional rows of cell values written into the new rows starting at column A, e.g. [["2026-11-01", "GoDaddy", 12.99]]. At most count rows.',
           ),
+        valueInputOption,
       },
     },
     sheetsService.insertRows,

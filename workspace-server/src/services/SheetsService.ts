@@ -9,8 +9,31 @@ import { AuthManager } from '../auth/AuthManager';
 import { logToFile } from '../utils/logger';
 import { extractDocId } from '../utils/IdUtils';
 import { gaxiosOptions } from '../utils/GaxiosConfig';
+import {
+  describeUnsafeFormula,
+  findUnsafeFormula,
+} from '../utils/formulaGuard';
 
 type CellValue = string | number | boolean;
+type ValueInputOption = 'RAW' | 'USER_ENTERED';
+
+// RAW stores strings as literal text. USER_ENTERED lets Sheets evaluate
+// formulas, so every formula is scanned first for functions that make Google
+// fetch a URL or another spreadsheet.
+function checkValueInputOption(
+  option: unknown,
+  values: CellValue[][],
+): ValueInputOption {
+  if (option === undefined || option === 'RAW') return 'RAW';
+  if (option !== 'USER_ENTERED') {
+    throw new Error(
+      `valueInputOption must be RAW or USER_ENTERED, got ${JSON.stringify(option)}. Leave it out to write RAW.`,
+    );
+  }
+  const unsafe = findUnsafeFormula(values);
+  if (unsafe) throw new Error(describeUnsafeFormula(unsafe));
+  return 'USER_ENTERED';
+}
 
 export class SheetsService {
   constructor(private authManager: AuthManager) {}
@@ -253,24 +276,25 @@ export class SheetsService {
     spreadsheetId,
     range,
     values,
+    valueInputOption,
   }: {
     spreadsheetId: string;
     range: string;
     values: CellValue[][];
+    valueInputOption?: ValueInputOption;
   }) => {
     logToFile(
       `[SheetsService] Starting updateRange for spreadsheet: ${spreadsheetId}, range: ${range}`,
     );
     try {
+      const inputOption = checkValueInputOption(valueInputOption, values);
       const id = extractDocId(spreadsheetId) || spreadsheetId;
 
       const sheets = await this.getSheetsClient();
-      // Always RAW, never USER_ENTERED: a string that looks like a formula is
-      // stored as literal text, so a write cannot make Sheets evaluate it.
       const response = await sheets.spreadsheets.values.update({
         spreadsheetId: id,
         range: range,
-        valueInputOption: 'RAW',
+        valueInputOption: inputOption,
         requestBody: { range: range, majorDimension: 'ROWS', values: values },
       });
 
@@ -309,24 +333,26 @@ export class SheetsService {
     spreadsheetId,
     range,
     values,
+    valueInputOption,
   }: {
     spreadsheetId: string;
     range: string;
     values: CellValue[][];
+    valueInputOption?: ValueInputOption;
   }) => {
     logToFile(
       `[SheetsService] Starting appendRows for spreadsheet: ${spreadsheetId}, range: ${range}`,
     );
     try {
+      const inputOption = checkValueInputOption(valueInputOption, values);
       const id = extractDocId(spreadsheetId) || spreadsheetId;
 
       const sheets = await this.getSheetsClient();
       // INSERT_ROWS so rows below the table are pushed down, not overwritten.
-      // Always RAW, never USER_ENTERED, for the same reason as updateRange.
       const response = await sheets.spreadsheets.values.append({
         spreadsheetId: id,
         range: range,
-        valueInputOption: 'RAW',
+        valueInputOption: inputOption,
         insertDataOption: 'INSERT_ROWS',
         requestBody: { majorDimension: 'ROWS', values: values },
       });
@@ -956,18 +982,22 @@ export class SheetsService {
     row,
     count = 1,
     values,
+    valueInputOption,
   }: {
     spreadsheetId: string;
     sheetName: string;
     row: number;
     count?: number;
     values?: CellValue[][];
+    valueInputOption?: ValueInputOption;
   }) => {
     logToFile(
       `[SheetsService] Starting insertRows for spreadsheet: ${spreadsheetId}, sheet: ${sheetName}, row: ${row}`,
     );
     let inserted = false;
     try {
+      // Before the rows are inserted, so a refused formula changes nothing.
+      const inputOption = checkValueInputOption(valueInputOption, values ?? []);
       if (values && values.length > count) {
         throw new Error(
           `values has ${values.length} rows but count is ${count}; raise count or send fewer rows.`,
@@ -1016,7 +1046,7 @@ export class SheetsService {
         const response = await sheets.spreadsheets.values.update({
           spreadsheetId: id,
           range: `${quoted}!A${row}`,
-          valueInputOption: 'RAW',
+          valueInputOption: inputOption,
           requestBody: { majorDimension: 'ROWS', values },
         });
         result.updatedRange = response.data.updatedRange;
