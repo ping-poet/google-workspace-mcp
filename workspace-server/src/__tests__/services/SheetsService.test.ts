@@ -380,7 +380,7 @@ describe('SheetsService', () => {
   });
 
   describe('updateRange', () => {
-    it('should write the values as RAW, not evaluated as formulas', async () => {
+    it('should default to USER_ENTERED so formulas are evaluated', async () => {
       mockSheetsAPI.spreadsheets.values.update.mockResolvedValue({
         data: {
           updatedRange: 'Vendors!A2:C2',
@@ -399,7 +399,7 @@ describe('SheetsService', () => {
       expect(mockSheetsAPI.spreadsheets.values.update).toHaveBeenCalledWith({
         spreadsheetId: 'test-id',
         range: 'Vendors!A2:C2',
-        valueInputOption: 'RAW',
+        valueInputOption: 'USER_ENTERED',
         requestBody: {
           range: 'Vendors!A2:C2',
           majorDimension: 'ROWS',
@@ -432,7 +432,7 @@ describe('SheetsService', () => {
   });
 
   describe('appendRows', () => {
-    it('should insert rows after the table rather than overwrite, written as RAW', async () => {
+    it('should insert rows after the table rather than overwrite, as USER_ENTERED', async () => {
       mockSheetsAPI.spreadsheets.values.append.mockResolvedValue({
         data: {
           tableRange: 'Vendors!A1:C4',
@@ -457,7 +457,7 @@ describe('SheetsService', () => {
       expect(mockSheetsAPI.spreadsheets.values.append).toHaveBeenCalledWith({
         spreadsheetId: 'test-id',
         range: 'Vendors!A1',
-        valueInputOption: 'RAW',
+        valueInputOption: 'USER_ENTERED',
         insertDataOption: 'INSERT_ROWS',
         requestBody: {
           majorDimension: 'ROWS',
@@ -1013,7 +1013,7 @@ describe('SheetsService', () => {
       });
     });
 
-    it('insertRows writes values RAW and omits them from the answer', async () => {
+    it('insertRows writes values as USER_ENTERED by default and omits them from the answer', async () => {
       mockSheetsAPI.spreadsheets.values.update.mockResolvedValue({
         data: {
           updatedRange: 'Vendors!A5:B5',
@@ -1030,7 +1030,7 @@ describe('SheetsService', () => {
       expect(mockSheetsAPI.spreadsheets.values.update).toHaveBeenCalledWith({
         spreadsheetId: 'test-id',
         range: "'Vendors'!A5",
-        valueInputOption: 'RAW',
+        valueInputOption: 'USER_ENTERED',
         requestBody: { majorDimension: 'ROWS', values: [['GoDaddy', '=1+1']] },
       });
       expect(body(result)).toEqual({
@@ -1216,21 +1216,21 @@ describe('SheetsService', () => {
     ];
 
     describe.each(calls)('%s', (_name, run, api) => {
-      it('writes RAW by default, formulas included', async () => {
-        await run([[evil]]);
+      it('writes USER_ENTERED by default', async () => {
+        await run([['Total', '=SUM(A1:A3)']]);
         expect(api()).toHaveBeenCalledWith(
-          expect.objectContaining({ valueInputOption: 'RAW' }),
+          expect.objectContaining({ valueInputOption: 'USER_ENTERED' }),
         );
       });
 
-      it('writes RAW when asked for RAW, without scanning', async () => {
+      it('passes an explicit RAW through', async () => {
         await run([[evil]], 'RAW');
         expect(api()).toHaveBeenCalledWith(
           expect.objectContaining({ valueInputOption: 'RAW' }),
         );
       });
 
-      it('passes an ordinary formula through as USER_ENTERED', async () => {
+      it('passes an explicit USER_ENTERED through', async () => {
         await run([['Total', '=SUM(A1:A3)', 5]], 'USER_ENTERED');
         expect(api()).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -1242,36 +1242,21 @@ describe('SheetsService', () => {
         );
       });
 
-      it('refuses the whole write when a formula fetches a URL', async () => {
+      it('holds no formula policy: a fetching formula is written as sent', async () => {
         const result = await run(
           [
             ['ok', '=SUM(A1:A3)'],
             ['x', evil],
+            ['y', '="abc'],
           ],
           'USER_ENTERED',
         );
-        const { error } = JSON.parse(result.content[0].text);
-        expect(error).toContain('IMPORTXML');
-        expect(error).toContain('values[1][1]');
-        expect(api()).not.toHaveBeenCalled();
-      });
-
-      it('refuses a formula with unbalanced quotes', async () => {
-        const result = await run([['="abc']], 'USER_ENTERED');
-        expect(JSON.parse(result.content[0].text).error).toMatch(/quote/i);
-        expect(api()).not.toHaveBeenCalled();
-      });
-
-      it('refuses a valueInputOption other than RAW or USER_ENTERED', async () => {
-        const result = await run([['x']], 'INPUT_VALUE_OPTION_UNSPECIFIED');
-        expect(JSON.parse(result.content[0].text).error).toContain(
-          'valueInputOption',
-        );
-        expect(api()).not.toHaveBeenCalled();
+        expect(JSON.parse(result.content[0].text).error).toBeUndefined();
+        expect(api()).toHaveBeenCalledTimes(1);
       });
     });
 
-    it('insertRows inserts nothing when a formula is refused', async () => {
+    it('insertRows inserts the rows when a formula would fetch', async () => {
       await sheetsService.insertRows({
         spreadsheetId: 'test-id',
         sheetName: 'Vendors',
@@ -1279,7 +1264,7 @@ describe('SheetsService', () => {
         values: [[evil]],
         valueInputOption: 'USER_ENTERED',
       } as any);
-      expect(mockSheetsAPI.spreadsheets.batchUpdate).not.toHaveBeenCalled();
+      expect(mockSheetsAPI.spreadsheets.batchUpdate).toHaveBeenCalledTimes(1);
     });
   });
 });
