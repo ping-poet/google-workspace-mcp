@@ -54,12 +54,13 @@ to write the edit as a suggestion instead of editing directly.
   spreadsheet.
 - `sheets.getMetadata`: Gets metadata about a Google Sheets spreadsheet.
 - `sheets.updateRange`: Writes values to a range in a Google Sheets spreadsheet.
-  Values are written as-is (RAW): strings are stored as literal text, never
-  evaluated as formulas.
+  `valueInputOption` is `USER_ENTERED` (default: formulas are evaluated, dates
+  and numbers parsed) or `RAW` (strings stored as literal text). The server
+  applies no formula policy; that lives in the gateway.
 - `sheets.appendRows`: Appends rows after the last row of a table in a Google
-  Sheets spreadsheet. Values are written as-is (RAW), like `sheets.updateRange`.
+  Sheets spreadsheet. Takes `valueInputOption` like `sheets.updateRange`.
 - `sheets.insertRows`: Inserts rows at a position in a named tab and optionally
-  writes values into them.
+  writes values into them. Takes `valueInputOption` like `sheets.updateRange`.
 - `sheets.addSheet`: Adds a tab to a Google Sheets spreadsheet and returns its
   sheetId.
 - `sheets.deleteSheet`: Deletes a tab from a Google Sheets spreadsheet.
@@ -87,6 +88,9 @@ to write the edit as a suggestion instead of editing directly.
   the directory in `WORKSPACE_UPLOADS_DIR`, and the tool returns an error when
   that is unset. It needs `name`, which the gateway fills in with the filename
   given at upload.
+- `drive.updateFile`: Replaces an existing Drive file's content in place from
+  the mcp-gateway upload store, preserving its ID and metadata. Google Docs,
+  Sheets, Slides, and folders require their specialized tools.
 - `drive.trashFile`: Moves a file or folder to the trash in Google Drive.
 - `drive.renameFile`: Renames a file or folder in Google Drive.
 - `drive.getComments`: Retrieves every comment on a file, with the quoted text

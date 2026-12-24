@@ -50,7 +50,10 @@ jest.mock('../../utils/paths', () => ({
 
 import * as fs from 'node:fs';
 import * as os from 'node:os';
-import { driveUploadFileSchema } from '../../utils/validation';
+import {
+  driveUpdateFileSchema,
+  driveUploadFileSchema,
+} from '../../utils/validation';
 
 describe('DriveService', () => {
   let driveService: DriveService;
@@ -398,6 +401,154 @@ describe('DriveService', () => {
         name: 'a.txt',
       });
       expect(JSON.parse(result.content[0].text)).toEqual({ error: 'boom' });
+      expect(remaining()).toEqual([]);
+    });
+  });
+
+  describe('updateFile', () => {
+    const realFs = jest.requireActual('node:fs') as typeof fs;
+    const UPLOAD_ID = `upl_${'a'.repeat(32)}`;
+    let uploadsDir: string;
+
+    const upload = (id: string, bytes: string | Buffer) =>
+      realFs.writeFileSync(`${uploadsDir}/${id}`, bytes);
+    const remaining = () => realFs.readdirSync(uploadsDir);
+    const errorOf = (result: { content: { text: string }[] }) =>
+      JSON.parse(result.content[0].text).error;
+
+    beforeEach(() => {
+      uploadsDir = realFs.mkdtempSync(`${os.tmpdir()}/drive-updates-`);
+      process.env['WORKSPACE_UPLOADS_DIR'] = uploadsDir;
+    });
+
+    afterEach(() => {
+      delete process.env['WORKSPACE_UPLOADS_DIR'];
+      realFs.rmSync(uploadsDir, { recursive: true, force: true });
+    });
+
+    it('takes fileId, uploadId, and optional mimeType only', () => {
+      expect(Object.keys(driveUpdateFileSchema.shape).sort()).toEqual([
+        'fileId',
+        'mimeType',
+        'uploadId',
+      ]);
+    });
+
+    it('replaces content in place and returns file metadata', async () => {
+      upload(UPLOAD_ID, '# revised');
+      mockDriveAPI.files.get.mockResolvedValueOnce({
+        data: { id: 'file1', mimeType: 'text/markdown' },
+      });
+      mockDriveAPI.files.update.mockImplementationOnce(async (params: any) => {
+        const chunks: Buffer[] = [];
+        for await (const chunk of params.media.body) chunks.push(chunk);
+        expect(Buffer.concat(chunks).toString()).toBe('# revised');
+        return {
+          data: {
+            id: 'file1',
+            name: 'notes.md',
+            mimeType: 'text/markdown',
+            modifiedTime: '2026-12-02T00:00:00Z',
+            webViewLink: 'https://drive.google.com/file/d/file1/view',
+          },
+        };
+      });
+
+      const result = await driveService.updateFile({
+        fileId: 'file1',
+        uploadId: UPLOAD_ID,
+        mimeType: 'text/markdown',
+      });
+
+      expect(mockDriveAPI.files.update).toHaveBeenCalledWith({
+        fileId: 'file1',
+        media: { mimeType: 'text/markdown', body: expect.anything() },
+        fields: 'id, name, mimeType, modifiedTime, webViewLink',
+        supportsAllDrives: true,
+      });
+      expect(JSON.parse(result.content[0].text)).toEqual({
+        id: 'file1',
+        name: 'notes.md',
+        mimeType: 'text/markdown',
+        modifiedTime: '2026-12-02T00:00:00Z',
+        webViewLink: 'https://drive.google.com/file/d/file1/view',
+      });
+      expect(remaining()).toEqual([]);
+    });
+
+    it('preserves the existing MIME type when mimeType is omitted', async () => {
+      upload(UPLOAD_ID, '# revised');
+      mockDriveAPI.files.get.mockResolvedValueOnce({
+        data: { id: 'file1', mimeType: 'text/markdown' },
+      });
+      mockDriveAPI.files.update.mockResolvedValueOnce({
+        data: { id: 'file1', mimeType: 'text/markdown' },
+      });
+
+      await driveService.updateFile({
+        fileId: 'file1',
+        uploadId: UPLOAD_ID,
+      });
+
+      expect(mockDriveAPI.files.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          media: { mimeType: 'text/markdown', body: expect.anything() },
+        }),
+      );
+    });
+
+    it.each([
+      'application/vnd.google-apps.document',
+      'application/vnd.google-apps.spreadsheet',
+      'application/vnd.google-apps.presentation',
+      'application/vnd.google-apps.folder',
+    ])(
+      'refuses Drive type %s with the specialized tool guidance',
+      async (mimeType) => {
+        upload(UPLOAD_ID, 'content');
+        mockDriveAPI.files.get.mockResolvedValueOnce({ data: { mimeType } });
+
+        const result = await driveService.updateFile({
+          fileId: 'file1',
+          uploadId: UPLOAD_ID,
+        });
+
+        expect(errorOf(result)).toMatch(/drive_updateFile/);
+        expect(errorOf(result)).toMatch(
+          mimeType === 'application/vnd.google-apps.document'
+            ? /docs_\*.*retry/
+            : mimeType === 'application/vnd.google-apps.spreadsheet'
+              ? /sheets_\*.*retry/
+              : mimeType === 'application/vnd.google-apps.presentation'
+                ? /slides_\*.*retry/
+                : /drive_search.*retry.*file/,
+        );
+        expect(mockDriveAPI.files.update).not.toHaveBeenCalled();
+      },
+    );
+
+    it('rejects malformed or already-used upload IDs', async () => {
+      const result = await driveService.updateFile({
+        fileId: 'file1',
+        uploadId: '../credentials.json',
+      });
+      expect(errorOf(result)).toMatch(/Unknown or already used uploadId/);
+      expect(mockDriveAPI.files.get).not.toHaveBeenCalled();
+    });
+
+    it('uses an upload once even when Drive rejects the update', async () => {
+      upload(UPLOAD_ID, 'content');
+      mockDriveAPI.files.get.mockResolvedValueOnce({
+        data: { mimeType: 'text/plain' },
+      });
+      mockDriveAPI.files.update.mockRejectedValueOnce(new Error('boom'));
+
+      const result = await driveService.updateFile({
+        fileId: 'file1',
+        uploadId: UPLOAD_ID,
+      });
+
+      expect(errorOf(result)).toBe('boom');
       expect(remaining()).toEqual([]);
     });
   });

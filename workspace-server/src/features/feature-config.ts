@@ -100,6 +100,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     tools: [
       'drive.createFolder',
       'drive.uploadFile',
+      'drive.updateFile',
       'drive.moveFile',
       'drive.trashFile',
       'drive.renameFile',
