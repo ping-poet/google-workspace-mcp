@@ -1093,12 +1093,26 @@ export class DocsService {
     newText: string,
   ): docs_v1.Schema$Request[] {
     const requests: docs_v1.Schema$Request[] = [];
-    const documentText = this._getFullDocumentText(content);
+    // Match against the indexed text so each hit maps to its real document
+    // range. Inline images, chips and table structure occupy indices that the
+    // rendered text does not show.
+    const { text: documentText, indices } = this._indexText(content);
     const occurrences: number[] = [];
     let searchIndex = 0;
-    while ((searchIndex = documentText.indexOf(findText, searchIndex)) !== -1) {
-      occurrences.push(searchIndex + 1);
-      searchIndex += findText.length;
+    while (
+      findText.length > 0 &&
+      (searchIndex = documentText.indexOf(findText, searchIndex)) !== -1
+    ) {
+      const first = indices[searchIndex];
+      const last = indices[searchIndex + findText.length - 1];
+      // A match that spans an image, chip or cell boundary has no single
+      // contiguous document range, so it is left alone.
+      if (first >= 0 && last - first === findText.length - 1) {
+        occurrences.push(first);
+        searchIndex += findText.length;
+      } else {
+        searchIndex += 1;
+      }
     }
 
     const lengthDiff = newText.length - findText.length;

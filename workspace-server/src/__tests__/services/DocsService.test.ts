@@ -930,7 +930,10 @@ describe('DocsService', () => {
                     {
                       paragraph: {
                         elements: [
-                          { textRun: { content: 'Hello world! Hello again!' } },
+                          {
+                            startIndex: 1,
+                            textRun: { content: 'Hello world! Hello again!' },
+                          },
                         ],
                       },
                     },
@@ -1004,6 +1007,7 @@ describe('DocsService', () => {
                       paragraph: {
                         elements: [
                           {
+                            startIndex: 1,
                             textRun: {
                               content: 'Replace this text and this text too.',
                             },
@@ -1100,7 +1104,12 @@ describe('DocsService', () => {
                   content: [
                     {
                       paragraph: {
-                        elements: [{ textRun: { content: 'Hello world!' } }],
+                        elements: [
+                          {
+                            startIndex: 1,
+                            textRun: { content: 'Hello world!' },
+                          },
+                        ],
                       },
                     },
                   ],
@@ -1136,7 +1145,12 @@ describe('DocsService', () => {
                   content: [
                     {
                       paragraph: {
-                        elements: [{ textRun: { content: 'Hello world!' } }],
+                        elements: [
+                          {
+                            startIndex: 1,
+                            textRun: { content: 'Hello world!' },
+                          },
+                        ],
                       },
                     },
                   ],
@@ -1197,7 +1211,12 @@ describe('DocsService', () => {
                   content: [
                     {
                       paragraph: {
-                        elements: [{ textRun: { content: 'Parent text' } }],
+                        elements: [
+                          {
+                            startIndex: 1,
+                            textRun: { content: 'Parent text' },
+                          },
+                        ],
                       },
                     },
                   ],
@@ -1212,7 +1231,10 @@ describe('DocsService', () => {
                         {
                           paragraph: {
                             elements: [
-                              { textRun: { content: 'Hello child!' } },
+                              {
+                                startIndex: 1,
+                                textRun: { content: 'Hello child!' },
+                              },
                             ],
                           },
                         },
