@@ -81,7 +81,13 @@ export class GmailService {
   private async getGmailClient(): Promise<gmail_v1.Gmail> {
     const auth = await this.authManager.getAuthenticatedClient();
     const options = { ...gaxiosOptions, auth };
-    return google.gmail({ version: 'v1', ...options });
+    // Sends the OAuth bearer token to the host this names; benchmark use only.
+    const rootUrl = process.env.WORKSPACE_GMAIL_API_URL;
+    return google.gmail({
+      version: 'v1',
+      ...options,
+      ...(rootUrl ? { rootUrl } : {}),
+    });
   }
 
   /**
