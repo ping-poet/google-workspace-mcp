@@ -856,6 +856,68 @@ describe('DocsService', () => {
   });
 
   describe('replaceText', () => {
+    it('should use document indices when an inline image precedes the match', async () => {
+      // "Intro " [1,7), inline image [7,8), " see target here\n" [8,25)
+      mockDocsAPI.documents.get.mockResolvedValue({
+        data: {
+          tabs: [
+            {
+              documentTab: {
+                body: {
+                  content: [
+                    {
+                      startIndex: 1,
+                      endIndex: 25,
+                      paragraph: {
+                        elements: [
+                          {
+                            startIndex: 1,
+                            endIndex: 7,
+                            textRun: { content: 'Intro ' },
+                          },
+                          {
+                            startIndex: 7,
+                            endIndex: 8,
+                            inlineObjectElement: {
+                              inlineObjectId: 'kix.image1',
+                            },
+                          },
+                          {
+                            startIndex: 8,
+                            endIndex: 25,
+                            textRun: { content: ' see target here\n' },
+                          },
+                        ],
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      });
+      mockDocsAPI.documents.batchUpdate.mockResolvedValue({ data: {} });
+
+      await docsService.replaceText({
+        documentId: 'test-doc-id',
+        findText: 'target',
+        replaceText: 'goal',
+      });
+
+      const requests =
+        mockDocsAPI.documents.batchUpdate.mock.calls[0][0].requestBody.requests;
+      expect(requests[0].deleteContentRange.range).toEqual({
+        tabId: undefined,
+        startIndex: 13,
+        endIndex: 19,
+      });
+      expect(requests[1].insertText.location).toEqual({
+        tabId: undefined,
+        index: 13,
+      });
+    });
+
     it('should replace text in a document', async () => {
       // Mock the document get call that finds occurrences
       mockDocsAPI.documents.get.mockResolvedValue({
