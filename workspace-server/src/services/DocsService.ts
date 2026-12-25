@@ -710,7 +710,7 @@ export class DocsService {
       const docs = await this.getDocsClient();
       const res = await docs.documents.get({
         documentId: id,
-        fields: `title,revisionId,${TABS_FIELD_MASK}`,
+        fields: `title,${TABS_FIELD_MASK}`,
         includeTabsContent: true,
         suggestionsViewMode: 'PREVIEW_WITHOUT_SUGGESTIONS',
       });
@@ -876,7 +876,7 @@ export class DocsService {
       // Inline suggestions, so the indices match the ones batchUpdate uses.
       const res = await docs.documents.get({
         documentId: id,
-        fields: `title,${TABS_FIELD_MASK}`,
+        fields: `title,revisionId,${TABS_FIELD_MASK}`,
         includeTabsContent: true,
         suggestionsViewMode: 'SUGGESTIONS_INLINE',
       });
