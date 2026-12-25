@@ -254,7 +254,8 @@ describe('SlidesService', () => {
       });
 
       const result = await slidesService.batchUpdate({
-        presentationId: 'https://slides.google.com/presentation/d/presentation-1/edit',
+        presentationId:
+          'https://slides.google.com/presentation/d/presentation-1/edit',
         requests: [{ createSlide: { objectId: 'slide-1' } }],
         requiredRevisionId: 'revision-1',
       });
