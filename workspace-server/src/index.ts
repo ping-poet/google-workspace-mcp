@@ -435,6 +435,40 @@ async function main() {
   );
 
   registerTool(
+    'docs.deleteText',
+    {
+      description:
+        'Deletes a range or all occurrences of matched text from a Google Doc.',
+      inputSchema: {
+        documentId: z.string().describe('The ID of the document to modify.'),
+        range: z
+          .object({
+            startIndex: z.number().int().describe('The start index of the range.'),
+            endIndex: z.number().int().describe('The exclusive end index.'),
+            tabId: z.string().optional().describe('The tab containing the range.'),
+          })
+          .optional(),
+        findText: z
+          .string()
+          .min(1)
+          .optional()
+          .describe('Deletes every occurrence of this text.'),
+        tabId: z
+          .string()
+          .optional()
+          .describe('Limits matched text deletion to this tab.'),
+        suggest: z
+          .boolean()
+          .optional()
+          .describe(
+            'If true, writes the deletion as a suggestion instead of editing directly.',
+          ),
+      },
+    },
+    docsService.deleteText,
+  );
+
+  registerTool(
     'docs.formatText',
     {
       description:

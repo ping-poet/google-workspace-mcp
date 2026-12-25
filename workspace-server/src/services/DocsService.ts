@@ -1062,6 +1062,106 @@ export class DocsService {
     }
   };
 
+  public deleteText = async ({
+    documentId,
+    range,
+    findText,
+    tabId,
+    suggest = false,
+  }: {
+    documentId: string;
+    range?: { startIndex: number; endIndex: number; tabId?: string };
+    findText?: string;
+    tabId?: string;
+    suggest?: boolean;
+  }) => {
+    logToFile(
+      `[DocsService] Starting deleteText for document: ${documentId}, suggest: ${suggest}`,
+    );
+    try {
+      if (!!range === !!findText) {
+        throw new Error('Provide exactly one of range or findText.');
+      }
+      if (findText === '') {
+        throw new Error('findText must not be empty.');
+      }
+      if (range && range.endIndex <= range.startIndex) {
+        throw new Error('range.endIndex must be greater than range.startIndex.');
+      }
+
+      const id = extractDocId(documentId) || documentId;
+      const docs = await this.getDocsClient();
+      let requests: DocsRequest[] = [];
+
+      if (range) {
+        requests = [
+          {
+            deleteContentRange: {
+              range: {
+                startIndex: range.startIndex,
+                endIndex: range.endIndex,
+                tabId: range.tabId,
+              },
+            },
+          },
+        ];
+      } else {
+        const docBefore = await docs.documents.get({
+          documentId: id,
+          fields: TABS_FIELD_MASK,
+          includeTabsContent: true,
+          ...(suggest && { suggestionsViewMode: 'SUGGESTIONS_INLINE' }),
+        });
+        const tabs = this._flattenTabs(docBefore.data.tabs || []);
+        const targetTabs = tabId
+          ? tabs.filter((tab) => tab.tabProperties?.tabId === tabId)
+          : tabs;
+        if (tabId && targetTabs.length === 0) {
+          throw new Error(`Tab with ID ${tabId} not found.`);
+        }
+        for (const tab of targetTabs) {
+          requests.push(
+            ...this._generateDeletionRequests(
+              tab.documentTab?.body?.content,
+              tab.tabProperties?.tabId,
+              findText!,
+            ),
+          );
+        }
+      }
+
+      let result: DocsBatchUpdateResponse = {};
+      if (requests.length > 0) {
+        result = await this._batchUpdate(docs, id, requests, suggest);
+      }
+      const suggestionIds = this._createdSuggestionIds(result);
+      return {
+        content: [
+          {
+            type: 'text' as const,
+            text: JSON.stringify({
+              documentId: id,
+              deletedCount: range ? 1 : requests.length,
+              suggestionIds,
+            }),
+          },
+        ],
+      };
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+      logToFile(`[DocsService] Error during docs.deleteText: ${errorMessage}`);
+      return {
+        content: [
+          {
+            type: 'text' as const,
+            text: JSON.stringify({ error: errorMessage }),
+          },
+        ],
+      };
+    }
+  };
+
   private _generateReplacementRequests(
     content: docs_v1.Schema$StructuralElement[] | undefined,
     tabId: string | undefined | null,
@@ -1107,6 +1207,33 @@ export class DocsService {
       });
 
       cumulativeOffset += lengthDiff;
+    }
+    return requests;
+  }
+
+  private _generateDeletionRequests(
+    content: docs_v1.Schema$StructuralElement[] | undefined,
+    tabId: string | undefined | null,
+    findText: string,
+  ): DocsRequest[] {
+    const documentText = this._getFullDocumentText(content);
+    const requests: DocsRequest[] = [];
+    let searchIndex = 0;
+    const occurrences: number[] = [];
+    while ((searchIndex = documentText.indexOf(findText, searchIndex)) !== -1) {
+      occurrences.push(searchIndex + 1);
+      searchIndex += findText.length;
+    }
+    for (const occurrence of occurrences.reverse()) {
+      requests.push({
+        deleteContentRange: {
+          range: {
+            tabId,
+            startIndex: occurrence,
+            endIndex: occurrence + findText.length,
+          },
+        },
+      });
     }
     return requests;
   }

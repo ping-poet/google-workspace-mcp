@@ -1230,12 +1230,12 @@ describe('DocsService', () => {
           requests: [
             {
               deleteContentRange: {
-                range: { startIndex: 1, endIndex: 4, tabId: undefined },
+                range: { startIndex: 5, endIndex: 8, tabId: undefined },
               },
             },
             {
               deleteContentRange: {
-                range: { startIndex: 5, endIndex: 8, tabId: undefined },
+                range: { startIndex: 1, endIndex: 4, tabId: undefined },
               },
             },
           ],
