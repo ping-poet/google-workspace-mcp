@@ -24,6 +24,8 @@ The extension provides the following tools:
   and nesting level, and bold, italic, underline, strikethrough and link runs.
 - `docs.replaceText`: Replaces all occurrences of a given text with new text in
   a Google Doc.
+- `docs.deleteText`: Deletes a range or all occurrences of matched text from a
+  Google Doc.
 - `docs.formatText`: Applies formatting (bold, italic, headings, bullets, etc.)
   to text ranges in a Google Doc.
 - `docs.addComment`: Adds a comment to a Google Doc, anchored to a quoted
@@ -31,8 +33,9 @@ The extension provides the following tools:
 - `docs.acceptSuggestion`: Accepts a suggested edit by suggestion ID.
 - `docs.rejectSuggestion`: Rejects a suggested edit by suggestion ID.
 
-`docs.writeText`, `docs.replaceText` and `docs.formatText` take `suggest: true`
-to write the edit as a suggestion instead of editing directly.
+`docs.writeText`, `docs.replaceText`, `docs.deleteText` and `docs.formatText`
+take `suggest: true` to write the edit as a suggestion instead of editing
+directly.
 
 ### Google Slides
 

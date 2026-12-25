@@ -438,7 +438,7 @@ async function main() {
     'docs.deleteText',
     {
       description:
-        'Deletes a range or all occurrences of matched text from a Google Doc.',
+        "Deletes a range or all occurrences of matched text from a Google Doc. Give exactly one of range or findText. deletedCount 0 means findText had no match and nothing was deleted; for range, deletedCount is 1 (requests sent, not characters). For range, the range's own tabId is used and the top-level tabId is ignored. A findText match that spans a table cell, smart chip or image is rejected.",
       inputSchema: {
         documentId: z.string().describe('The ID of the document to modify.'),
         range: z

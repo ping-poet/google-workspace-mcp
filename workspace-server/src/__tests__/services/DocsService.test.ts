@@ -1199,7 +1199,12 @@ describe('DocsService', () => {
                   content: [
                     {
                       paragraph: {
-                        elements: [{ textRun: { content: 'old old' } }],
+                        elements: [
+                          {
+                            startIndex: 1,
+                            textRun: { content: 'old old' },
+                          },
+                        ],
                       },
                     },
                   ],

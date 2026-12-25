@@ -1080,14 +1080,18 @@ export class DocsService {
     );
     try {
       if (!!range === !!findText) {
-        throw new Error('Provide exactly one of range or findText.');
+        throw new Error(
+          'docs.deleteText needs exactly one of range or findText. Nothing was deleted.',
+        );
       }
-      if (findText === '') {
-        throw new Error('findText must not be empty.');
+      if (range && range.startIndex < 1) {
+        throw new Error(
+          'docs.deleteText range.startIndex must be 1 or more. Nothing was deleted.',
+        );
       }
       if (range && range.endIndex <= range.startIndex) {
         throw new Error(
-          'range.endIndex must be greater than range.startIndex.',
+          'docs.deleteText range.endIndex must be greater than range.startIndex. Nothing was deleted.',
         );
       }
 
@@ -1150,17 +1154,7 @@ export class DocsService {
         ],
       };
     } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : String(error);
-      logToFile(`[DocsService] Error during docs.deleteText: ${errorMessage}`);
-      return {
-        content: [
-          {
-            type: 'text' as const,
-            text: JSON.stringify({ error: errorMessage }),
-          },
-        ],
-      };
+      return this._errorResult('docs.deleteText', error);
     }
   };
 
@@ -1218,21 +1212,29 @@ export class DocsService {
     tabId: string | undefined | null,
     findText: string,
   ): DocsRequest[] {
-    const documentText = this._getFullDocumentText(content);
+    const { text, indices } = this._indexText(content);
     const requests: DocsRequest[] = [];
-    let searchIndex = 0;
     const occurrences: number[] = [];
-    while ((searchIndex = documentText.indexOf(findText, searchIndex)) !== -1) {
-      occurrences.push(searchIndex + 1);
+    let searchIndex = 0;
+    while ((searchIndex = text.indexOf(findText, searchIndex)) !== -1) {
+      occurrences.push(searchIndex);
       searchIndex += findText.length;
     }
-    for (const occurrence of occurrences.reverse()) {
+    for (const pos of occurrences.reverse()) {
+      const last = pos + findText.length - 1;
+      for (let i = pos; i < last; i++) {
+        if (indices[i + 1] !== indices[i] + 1) {
+          throw new Error(
+            `docs.deleteText: the match for "${findText}" is not contiguous in the document (it spans a table cell, smart chip or image). Nothing was deleted.`,
+          );
+        }
+      }
       requests.push({
         deleteContentRange: {
           range: {
             tabId,
-            startIndex: occurrence,
-            endIndex: occurrence + findText.length,
+            startIndex: indices[pos],
+            endIndex: indices[last] + 1,
           },
         },
       });
