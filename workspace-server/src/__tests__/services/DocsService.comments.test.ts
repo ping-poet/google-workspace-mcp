@@ -608,6 +608,7 @@ describe('DocsService Comments and Suggestions', () => {
     const structuredDoc = {
       data: {
         title: 'Plan',
+        revisionId: 'revision-1',
         tabs: [
           {
             tabProperties: { tabId: 't.0', title: 'Tab 1' },
