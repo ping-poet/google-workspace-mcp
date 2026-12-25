@@ -1158,4 +1158,95 @@ describe('DocsService', () => {
       });
     });
   });
+
+  describe('deleteText', () => {
+    it('should delete a range and return the count', async () => {
+      mockDocsAPI.documents.batchUpdate.mockResolvedValue({
+        data: { documentId: 'test-doc-id' },
+      });
+
+      const result = await docsService.deleteText({
+        documentId: 'test-doc-id',
+        range: { startIndex: 5, endIndex: 10, tabId: 'tab-1' },
+      });
+
+      expect(mockDocsAPI.documents.batchUpdate).toHaveBeenCalledWith({
+        documentId: 'test-doc-id',
+        requestBody: {
+          requests: [
+            {
+              deleteContentRange: {
+                range: { startIndex: 5, endIndex: 10, tabId: 'tab-1' },
+              },
+            },
+          ],
+        },
+      });
+      expect(JSON.parse(result.content[0].text)).toEqual({
+        documentId: 'test-doc-id',
+        deletedCount: 1,
+        suggestionIds: [],
+      });
+    });
+
+    it('should delete every matched text and return suggestion IDs', async () => {
+      mockDocsAPI.documents.get.mockResolvedValue({
+        data: {
+          tabs: [
+            {
+              documentTab: {
+                body: {
+                  content: [
+                    {
+                      paragraph: {
+                        elements: [{ textRun: { content: 'old old' } }],
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      });
+      mockDocsAPI.documents.batchUpdate.mockResolvedValue({
+        data: {
+          suggestionResponses: [
+            { createdSuggestionIds: ['suggestion-1'] },
+            { createdSuggestionIds: ['suggestion-2'] },
+          ],
+        },
+      });
+
+      const result = await docsService.deleteText({
+        documentId: 'test-doc-id',
+        findText: 'old',
+        suggest: true,
+      });
+
+      expect(mockDocsAPI.documents.batchUpdate).toHaveBeenCalledWith({
+        documentId: 'test-doc-id',
+        requestBody: {
+          requests: [
+            {
+              deleteContentRange: {
+                range: { startIndex: 1, endIndex: 4, tabId: undefined },
+              },
+            },
+            {
+              deleteContentRange: {
+                range: { startIndex: 5, endIndex: 8, tabId: undefined },
+              },
+            },
+          ],
+          writeControl: { writeMode: 'SUGGEST' },
+        },
+      });
+      expect(JSON.parse(result.content[0].text)).toEqual({
+        documentId: 'test-doc-id',
+        deletedCount: 2,
+        suggestionIds: ['suggestion-1', 'suggestion-2'],
+      });
+    });
+  });
 });
