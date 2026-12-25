@@ -1062,6 +1062,102 @@ export class DocsService {
     }
   };
 
+  public deleteText = async ({
+    documentId,
+    range,
+    findText,
+    tabId,
+    suggest = false,
+  }: {
+    documentId: string;
+    range?: { startIndex: number; endIndex: number; tabId?: string };
+    findText?: string;
+    tabId?: string;
+    suggest?: boolean;
+  }) => {
+    logToFile(
+      `[DocsService] Starting deleteText for document: ${documentId}, suggest: ${suggest}`,
+    );
+    try {
+      if (!!range === !!findText) {
+        throw new Error(
+          'docs.deleteText needs exactly one of range or findText. Nothing was deleted.',
+        );
+      }
+      if (range && range.startIndex < 1) {
+        throw new Error(
+          'docs.deleteText range.startIndex must be 1 or more. Nothing was deleted.',
+        );
+      }
+      if (range && range.endIndex <= range.startIndex) {
+        throw new Error(
+          'docs.deleteText range.endIndex must be greater than range.startIndex. Nothing was deleted.',
+        );
+      }
+
+      const id = extractDocId(documentId) || documentId;
+      const docs = await this.getDocsClient();
+      let requests: DocsRequest[] = [];
+
+      if (range) {
+        requests = [
+          {
+            deleteContentRange: {
+              range: {
+                startIndex: range.startIndex,
+                endIndex: range.endIndex,
+                tabId: range.tabId,
+              },
+            },
+          },
+        ];
+      } else {
+        const docBefore = await docs.documents.get({
+          documentId: id,
+          fields: TABS_FIELD_MASK,
+          includeTabsContent: true,
+          ...(suggest && { suggestionsViewMode: 'SUGGESTIONS_INLINE' }),
+        });
+        const tabs = this._flattenTabs(docBefore.data.tabs || []);
+        const targetTabs = tabId
+          ? tabs.filter((tab) => tab.tabProperties?.tabId === tabId)
+          : tabs;
+        if (tabId && targetTabs.length === 0) {
+          throw new Error(`Tab with ID ${tabId} not found.`);
+        }
+        for (const tab of targetTabs) {
+          requests.push(
+            ...this._generateDeletionRequests(
+              tab.documentTab?.body?.content,
+              tab.tabProperties?.tabId,
+              findText!,
+            ),
+          );
+        }
+      }
+
+      let result: DocsBatchUpdateResponse = {};
+      if (requests.length > 0) {
+        result = await this._batchUpdate(docs, id, requests, suggest);
+      }
+      const suggestionIds = this._createdSuggestionIds(result);
+      return {
+        content: [
+          {
+            type: 'text' as const,
+            text: JSON.stringify({
+              documentId: id,
+              deletedCount: range ? 1 : requests.length,
+              suggestionIds,
+            }),
+          },
+        ],
+      };
+    } catch (error) {
+      return this._errorResult('docs.deleteText', error);
+    }
+  };
+
   private _generateReplacementRequests(
     content: docs_v1.Schema$StructuralElement[] | undefined,
     tabId: string | undefined | null,
@@ -1107,6 +1203,41 @@ export class DocsService {
       });
 
       cumulativeOffset += lengthDiff;
+    }
+    return requests;
+  }
+
+  private _generateDeletionRequests(
+    content: docs_v1.Schema$StructuralElement[] | undefined,
+    tabId: string | undefined | null,
+    findText: string,
+  ): DocsRequest[] {
+    const { text, indices } = this._indexText(content);
+    const requests: DocsRequest[] = [];
+    const occurrences: number[] = [];
+    let searchIndex = 0;
+    while ((searchIndex = text.indexOf(findText, searchIndex)) !== -1) {
+      occurrences.push(searchIndex);
+      searchIndex += findText.length;
+    }
+    for (const pos of occurrences.reverse()) {
+      const last = pos + findText.length - 1;
+      for (let i = pos; i < last; i++) {
+        if (indices[i + 1] !== indices[i] + 1) {
+          throw new Error(
+            `docs.deleteText: the match for "${findText}" is not contiguous in the document (it spans a table cell, smart chip or image). Nothing was deleted.`,
+          );
+        }
+      }
+      requests.push({
+        deleteContentRange: {
+          range: {
+            tabId,
+            startIndex: indices[pos],
+            endIndex: indices[last] + 1,
+          },
+        },
+      });
     }
     return requests;
   }

@@ -435,6 +435,46 @@ async function main() {
   );
 
   registerTool(
+    'docs.deleteText',
+    {
+      description:
+        "Deletes a range or all occurrences of matched text from a Google Doc. Give exactly one of range or findText. deletedCount 0 means findText had no match and nothing was deleted; for range, deletedCount is 1 (requests sent, not characters). For range, the range's own tabId is used and the top-level tabId is ignored. A findText match that spans a table cell, smart chip or image is rejected.",
+      inputSchema: {
+        documentId: z.string().describe('The ID of the document to modify.'),
+        range: z
+          .object({
+            startIndex: z
+              .number()
+              .int()
+              .describe('The start index of the range.'),
+            endIndex: z.number().int().describe('The exclusive end index.'),
+            tabId: z
+              .string()
+              .optional()
+              .describe('The tab containing the range.'),
+          })
+          .optional(),
+        findText: z
+          .string()
+          .min(1)
+          .optional()
+          .describe('Deletes every occurrence of this text.'),
+        tabId: z
+          .string()
+          .optional()
+          .describe('Limits matched text deletion to this tab.'),
+        suggest: z
+          .boolean()
+          .optional()
+          .describe(
+            'If true, writes the deletion as a suggestion instead of editing directly.',
+          ),
+      },
+    },
+    docsService.deleteText,
+  );
+
+  registerTool(
     'docs.formatText',
     {
       description:

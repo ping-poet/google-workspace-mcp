@@ -1158,4 +1158,200 @@ describe('DocsService', () => {
       });
     });
   });
+
+  describe('deleteText', () => {
+    it('should delete a range and return the count', async () => {
+      mockDocsAPI.documents.batchUpdate.mockResolvedValue({
+        data: { documentId: 'test-doc-id' },
+      });
+
+      const result = await docsService.deleteText({
+        documentId: 'test-doc-id',
+        range: { startIndex: 5, endIndex: 10, tabId: 'tab-1' },
+      });
+
+      expect(mockDocsAPI.documents.batchUpdate).toHaveBeenCalledWith({
+        documentId: 'test-doc-id',
+        requestBody: {
+          requests: [
+            {
+              deleteContentRange: {
+                range: { startIndex: 5, endIndex: 10, tabId: 'tab-1' },
+              },
+            },
+          ],
+        },
+      });
+      expect(JSON.parse(result.content[0].text)).toEqual({
+        documentId: 'test-doc-id',
+        deletedCount: 1,
+        suggestionIds: [],
+      });
+    });
+
+    it('should delete every matched text and return suggestion IDs', async () => {
+      mockDocsAPI.documents.get.mockResolvedValue({
+        data: {
+          tabs: [
+            {
+              documentTab: {
+                body: {
+                  content: [
+                    {
+                      paragraph: {
+                        elements: [
+                          {
+                            startIndex: 1,
+                            textRun: { content: 'old old' },
+                          },
+                        ],
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      });
+      mockDocsAPI.documents.batchUpdate.mockResolvedValue({
+        data: {
+          suggestionResponses: [
+            { createdSuggestionIds: ['suggestion-1'] },
+            { createdSuggestionIds: ['suggestion-2'] },
+          ],
+        },
+      });
+
+      const result = await docsService.deleteText({
+        documentId: 'test-doc-id',
+        findText: 'old',
+        suggest: true,
+      });
+
+      expect(mockDocsAPI.documents.batchUpdate).toHaveBeenCalledWith({
+        documentId: 'test-doc-id',
+        requestBody: {
+          requests: [
+            {
+              deleteContentRange: {
+                range: { startIndex: 5, endIndex: 8, tabId: undefined },
+              },
+            },
+            {
+              deleteContentRange: {
+                range: { startIndex: 1, endIndex: 4, tabId: undefined },
+              },
+            },
+          ],
+          writeControl: { writeMode: 'SUGGEST' },
+        },
+      });
+      expect(JSON.parse(result.content[0].text)).toEqual({
+        documentId: 'test-doc-id',
+        deletedCount: 2,
+        suggestionIds: ['suggestion-1', 'suggestion-2'],
+      });
+    });
+
+    const para = (text: string, startIndex: number) => ({
+      paragraph: {
+        elements: [
+          {
+            startIndex,
+            endIndex: startIndex + text.length,
+            textRun: { content: text },
+          },
+        ],
+      },
+    });
+    const mockBody = (content: unknown[]) =>
+      mockDocsAPI.documents.get.mockResolvedValue({
+        data: { tabs: [{ documentTab: { body: { content } } }] },
+      });
+    const cell = (text: string, startIndex: number) => ({
+      content: [para(text, startIndex)],
+    });
+
+    it('should use real document indices for matches after a table', async () => {
+      mockBody([
+        para('Intro\n', 1),
+        {
+          table: {
+            tableRows: [{ tableCells: [cell('A\n', 10), cell('B\n', 12)] }],
+          },
+        },
+        para('old text old\n', 20),
+      ]);
+      mockDocsAPI.documents.batchUpdate.mockResolvedValue({ data: {} });
+
+      await docsService.deleteText({
+        documentId: 'test-doc-id',
+        findText: 'old',
+      });
+
+      expect(mockDocsAPI.documents.batchUpdate).toHaveBeenCalledWith({
+        documentId: 'test-doc-id',
+        requestBody: {
+          requests: [
+            {
+              deleteContentRange: {
+                range: { startIndex: 29, endIndex: 32, tabId: undefined },
+              },
+            },
+            {
+              deleteContentRange: {
+                range: { startIndex: 20, endIndex: 23, tabId: undefined },
+              },
+            },
+          ],
+        },
+      });
+    });
+
+    it('should reject a match that spans a table cell boundary', async () => {
+      mockBody([
+        {
+          table: {
+            tableRows: [{ tableCells: [cell('ab\n', 10), cell('cd\n', 15)] }],
+          },
+        },
+      ]);
+
+      const result = await docsService.deleteText({
+        documentId: 'test-doc-id',
+        findText: 'b\nc',
+      });
+
+      expect((result as { isError?: boolean }).isError).toBe(true);
+      expect(JSON.parse(result.content[0].text).error).toMatch(
+        /not contiguous.*Nothing was deleted/,
+      );
+      expect(mockDocsAPI.documents.batchUpdate).not.toHaveBeenCalled();
+    });
+
+    it('should return an error result when neither mode is given', async () => {
+      const result = await docsService.deleteText({
+        documentId: 'test-doc-id',
+      });
+
+      expect((result as { isError?: boolean }).isError).toBe(true);
+      expect(JSON.parse(result.content[0].text).error).toMatch(
+        /Nothing was deleted/,
+      );
+    });
+
+    it('should reject a range starting before index 1', async () => {
+      const result = await docsService.deleteText({
+        documentId: 'test-doc-id',
+        range: { startIndex: 0, endIndex: 5 },
+      });
+
+      expect((result as { isError?: boolean }).isError).toBe(true);
+      expect(JSON.parse(result.content[0].text).error).toMatch(
+        /docs\.deleteText.*startIndex.*1/,
+      );
+      expect(mockDocsAPI.documents.batchUpdate).not.toHaveBeenCalled();
+    });
+  });
 });
