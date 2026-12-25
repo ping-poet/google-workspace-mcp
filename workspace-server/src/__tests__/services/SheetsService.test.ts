@@ -379,6 +379,29 @@ describe('SheetsService', () => {
     });
   });
 
+  describe('batchUpdate', () => {
+    it('sends a batch without a revision guard', async () => {
+      mockSheetsAPI.spreadsheets.batchUpdate.mockResolvedValue({
+        data: { replies: [{ addSheet: { properties: { sheetId: 7 } } }] },
+      });
+
+      const result = await sheetsService.batchUpdate({
+        spreadsheetId: 'https://docs.google.com/spreadsheets/d/sheet-1/edit',
+        requests: [{ addSheet: { properties: { title: 'New tab' } } }],
+      });
+
+      expect(mockSheetsAPI.spreadsheets.batchUpdate).toHaveBeenCalledWith({
+        spreadsheetId: 'sheet-1',
+        requestBody: {
+          requests: [{ addSheet: { properties: { title: 'New tab' } } }],
+        },
+      });
+      expect(JSON.parse(result.content[0].text)).toEqual({
+        replies: [{ addSheet: { properties: { sheetId: 7 } } }],
+      });
+    });
+  });
+
   describe('updateRange', () => {
     it('should default to USER_ENTERED so formulas are evaluated', async () => {
       mockSheetsAPI.spreadsheets.values.update.mockResolvedValue({

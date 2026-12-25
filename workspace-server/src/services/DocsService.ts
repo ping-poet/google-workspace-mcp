@@ -146,10 +146,22 @@ export class DocsService {
     documentId: string,
     requests: DocsRequest[],
     suggest = false,
+    requiredRevisionId?: string,
   ): Promise<DocsBatchUpdateResponse> {
     const requestBody: DocsBatchUpdateRequest = suggest
-      ? { requests, writeControl: { writeMode: 'SUGGEST' } }
-      : { requests };
+      ? {
+          requests,
+          writeControl: {
+            writeMode: 'SUGGEST',
+            ...(requiredRevisionId ? { requiredRevisionId } : {}),
+          },
+        }
+      : {
+          requests,
+          ...(requiredRevisionId
+            ? { writeControl: { requiredRevisionId } }
+            : {}),
+        };
     const res = await docs.documents.batchUpdate({ documentId, requestBody });
     return (res?.data ?? {}) as DocsBatchUpdateResponse;
   }
@@ -864,7 +876,7 @@ export class DocsService {
       // Inline suggestions, so the indices match the ones batchUpdate uses.
       const res = await docs.documents.get({
         documentId: id,
-        fields: `title,${TABS_FIELD_MASK}`,
+        fields: `title,revisionId,${TABS_FIELD_MASK}`,
         includeTabsContent: true,
         suggestionsViewMode: 'SUGGESTIONS_INLINE',
       });
@@ -883,6 +895,7 @@ export class DocsService {
             type: 'text' as const,
             text: JSON.stringify({
               title: res.data.title,
+              revisionId: res.data.revisionId,
               tabs: tabs.map((tab) => ({
                 tabId: tab.tabProperties?.tabId,
                 title: tab.tabProperties?.title,
@@ -898,6 +911,65 @@ export class DocsService {
       return this._errorResult('docs.getStructure', error);
     }
   };
+
+  public batchUpdate = async ({
+    documentId,
+    requests,
+    requiredRevisionId,
+    suggest = false,
+  }: {
+    documentId: string;
+    requests: DocsRequest[];
+    requiredRevisionId?: string;
+    suggest?: boolean;
+  }) => {
+    try {
+      const id = validateAndExtractDocId(documentId);
+      const docs = await this.getDocsClient();
+      const result = await this._batchUpdate(
+        docs,
+        id,
+        requests,
+        suggest,
+        requiredRevisionId,
+      );
+      return {
+        content: [
+          {
+            type: 'text' as const,
+            text: JSON.stringify({
+              replies: result.replies?.map((reply) => {
+                if (!reply.replaceAllText) return reply;
+                const { occurrencesChanged: _, ...replaceAllText } =
+                  reply.replaceAllText;
+                return { ...reply, replaceAllText };
+              }),
+              revisionId: result.writeControl?.requiredRevisionId,
+              ...(suggest
+                ? { suggestionIds: this._createdSuggestionIds(result) }
+                : {}),
+            }),
+          },
+        ],
+      };
+    } catch (error) {
+      return this._errorResult(
+        'docs.batchUpdate',
+        this.staleRevisionError(error),
+      );
+    }
+  };
+
+  private staleRevisionError(error: unknown): unknown {
+    const response = (error as { response?: { status?: number } })?.response;
+    const message = error instanceof Error ? error.message : String(error);
+    if (response?.status === 400 && /revision/i.test(message)) {
+      return new Error(
+        'The file changed since the revision this batch was built from. Nothing was changed. Read it again with slides_getMetadata (or docs_getStructure), rebuild the batch from what it says now, and send it with the new revision ID.',
+      );
+    }
+    return error;
+  }
 
   private _paragraphStructure(
     content: docs_v1.Schema$StructuralElement[] | undefined | null,

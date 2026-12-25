@@ -195,6 +195,7 @@ describe('SlidesService', () => {
         data: {
           presentationId: 'test-id',
           title: 'Test Presentation',
+          revisionId: 'revision-1',
           slides: [{ objectId: 'slide1' }, { objectId: 'slide2' }],
           pageSize: { width: { magnitude: 10 }, height: { magnitude: 7.5 } },
           masters: [{ objectId: 'master1' }],
@@ -213,10 +214,11 @@ describe('SlidesService', () => {
       expect(mockSlidesAPI.presentations.get).toHaveBeenCalledWith({
         presentationId: 'test-id',
         fields:
-          'presentationId,title,slides(objectId),pageSize,notesMaster,masters,layouts',
+          'presentationId,title,revisionId,slides(objectId),pageSize,notesMaster,masters,layouts',
       });
 
       expect(metadata.presentationId).toBe('test-id');
+      expect(metadata.revisionId).toBe('revision-1');
       expect(metadata.title).toBe('Test Presentation');
       expect(metadata.slideCount).toBe(2);
       expect(metadata.slides).toEqual([
@@ -239,6 +241,99 @@ describe('SlidesService', () => {
       const response = JSON.parse(result.content[0].text);
 
       expect(response.error).toBe('Metadata Error');
+    });
+  });
+
+  describe('batchUpdate', () => {
+    it('sends requests with an optional revision guard', async () => {
+      mockSlidesAPI.presentations.batchUpdate.mockResolvedValue({
+        data: {
+          replies: [{ createSlide: { objectId: 'slide-1' } }],
+          writeControl: { requiredRevisionId: 'revision-2' },
+        },
+      });
+
+      const result = await slidesService.batchUpdate({
+        presentationId:
+          'https://slides.google.com/presentation/d/presentation-1/edit',
+        requests: [{ createSlide: { objectId: 'slide-1' } }],
+        requiredRevisionId: 'revision-1',
+      });
+
+      expect(mockSlidesAPI.presentations.batchUpdate).toHaveBeenCalledWith({
+        presentationId: 'presentation-1',
+        requestBody: {
+          requests: [{ createSlide: { objectId: 'slide-1' } }],
+          writeControl: { requiredRevisionId: 'revision-1' },
+        },
+      });
+      expect(JSON.parse(result.content[0].text)).toEqual({
+        replies: [{ createSlide: { objectId: 'slide-1' } }],
+        revisionId: 'revision-2',
+      });
+    });
+
+    it('explains how to recover from a stale revision', async () => {
+      mockSlidesAPI.presentations.batchUpdate.mockRejectedValue(
+        Object.assign(new Error('The required revision is not valid.'), {
+          response: { status: 400 },
+        }),
+      );
+
+      const result = await slidesService.batchUpdate({
+        presentationId: 'presentation-1',
+        requests: [{ createSlide: { objectId: 'slide-1' } }],
+        requiredRevisionId: 'revision-1',
+      });
+
+      expect(result.isError).toBe(true);
+      expect(JSON.parse(result.content[0].text).error).toBe(
+        'The file changed since the revision this batch was built from. Nothing was changed. Read it again with slides_getMetadata (or docs_getStructure), rebuild the batch from what it says now, and send it with the new revision ID.',
+      );
+    });
+
+    it('omits occurrencesChanged from replaceAllText replies', async () => {
+      mockSlidesAPI.presentations.batchUpdate.mockResolvedValue({
+        data: {
+          replies: [
+            { replaceAllText: { occurrencesChanged: 3 } },
+            { createSlide: { objectId: 'slide-1' } },
+          ],
+        },
+      });
+
+      const result = await slidesService.batchUpdate({
+        presentationId: 'presentation-1',
+        requests: [
+          {
+            replaceAllText: {
+              containsText: { text: 'secret', matchCase: true },
+              replaceText: 'secret',
+            },
+          },
+        ],
+      });
+
+      const parsed = JSON.parse(result.content[0].text);
+      expect(parsed.replies).toEqual([
+        { replaceAllText: {} },
+        { createSlide: { objectId: 'slide-1' } },
+      ]);
+      expect(result.content[0].text).not.toContain('occurrencesChanged');
+    });
+
+    it('sends no writeControl without a requiredRevisionId', async () => {
+      mockSlidesAPI.presentations.batchUpdate.mockResolvedValue({ data: {} });
+
+      await slidesService.batchUpdate({
+        presentationId: 'presentation-1',
+        requests: [{ createSlide: { objectId: 'slide-1' } }],
+      });
+
+      expect(mockSlidesAPI.presentations.batchUpdate).toHaveBeenCalledWith({
+        presentationId: 'presentation-1',
+        requestBody: { requests: [{ createSlide: { objectId: 'slide-1' } }] },
+      });
     });
   });
 
