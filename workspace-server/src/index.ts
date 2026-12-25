@@ -675,7 +675,7 @@ async function main() {
     'slides.batchUpdate',
     {
       description:
-        'Applies a batch of Google Slides API requests in one call. Send requests built from a recent slides.getMetadata result and optionally provide its revisionId as requiredRevisionId. Images are not included in a batch.',
+        'Applies a batch of Google Slides API requests in one call. Send requests built from a recent slides.getMetadata result and optionally provide its revisionId as requiredRevisionId. Image requests may be refused by the gateway.',
       inputSchema: {
         presentationId: z
           .string()
@@ -1188,7 +1188,7 @@ async function main() {
     'sheets.batchUpdate',
     {
       description:
-        'Applies a batch of Google Sheets API structure and formatting requests in one call. The Sheets API has no revision guard; read the range again before a change that depends on its contents. Cell values and formulas are not included in a batch.',
+        'Applies a batch of Google Sheets API structure and formatting requests in one call. The Sheets API has no revision guard; read the range again before a change that depends on its contents. Cell values, formulas and other requests may be refused by the gateway.',
       inputSchema: {
         spreadsheetId: z.string().describe('The ID or URL of the spreadsheet.'),
         requests: z
