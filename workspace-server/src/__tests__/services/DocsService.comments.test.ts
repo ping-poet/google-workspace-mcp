@@ -602,6 +602,70 @@ describe('DocsService Comments and Suggestions', () => {
         suggestionIds: ['suggestion-1'],
       });
     });
+
+    it('omits occurrencesChanged from replaceAllText replies', async () => {
+      mockDocsAPI.documents.batchUpdate.mockResolvedValue({
+        data: {
+          replies: [
+            { replaceAllText: { occurrencesChanged: 2 } },
+            { insertText: {} },
+          ],
+        },
+      });
+
+      const result = await docsService.batchUpdate({
+        documentId: 'document-1',
+        requests: [
+          {
+            replaceAllText: {
+              containsText: { text: 'secret', matchCase: true },
+              replaceText: 'secret',
+            },
+          },
+        ],
+      });
+
+      expect(JSON.parse(result.content[0].text).replies).toEqual([
+        { replaceAllText: {} },
+        { insertText: {} },
+      ]);
+      expect(result.content[0].text).not.toContain('occurrencesChanged');
+    });
+
+    it('explains how to recover from a stale revision', async () => {
+      mockDocsAPI.documents.batchUpdate.mockRejectedValue(
+        Object.assign(new Error('The required revision is not valid.'), {
+          response: { status: 400 },
+        }),
+      );
+
+      const result = await docsService.batchUpdate({
+        documentId: 'document-1',
+        requests: [{ insertText: { text: 'Hello', location: { index: 1 } } }],
+        requiredRevisionId: 'revision-1',
+      });
+
+      expect((result as { isError?: boolean }).isError).toBe(true);
+      expect(result.content[0].text).toContain(
+        'The file changed since the revision this batch was built from. Nothing was changed. Read it again with slides_getMetadata (or docs_getStructure), rebuild the batch from what it says now, and send it with the new revision ID.',
+      );
+    });
+
+    it('sends only requests without a requiredRevisionId', async () => {
+      mockDocsAPI.documents.batchUpdate.mockResolvedValue({ data: {} });
+
+      await docsService.batchUpdate({
+        documentId: 'document-1',
+        requests: [{ insertText: { text: 'Hello', location: { index: 1 } } }],
+      });
+
+      expect(mockDocsAPI.documents.batchUpdate).toHaveBeenCalledWith({
+        documentId: 'document-1',
+        requestBody: {
+          requests: [{ insertText: { text: 'Hello', location: { index: 1 } } }],
+        },
+      });
+    });
   });
 
   describe('getStructure', () => {

@@ -291,6 +291,50 @@ describe('SlidesService', () => {
         'The file changed since the revision this batch was built from. Nothing was changed. Read it again with slides_getMetadata (or docs_getStructure), rebuild the batch from what it says now, and send it with the new revision ID.',
       );
     });
+
+    it('omits occurrencesChanged from replaceAllText replies', async () => {
+      mockSlidesAPI.presentations.batchUpdate.mockResolvedValue({
+        data: {
+          replies: [
+            { replaceAllText: { occurrencesChanged: 3 } },
+            { createSlide: { objectId: 'slide-1' } },
+          ],
+        },
+      });
+
+      const result = await slidesService.batchUpdate({
+        presentationId: 'presentation-1',
+        requests: [
+          {
+            replaceAllText: {
+              containsText: { text: 'secret', matchCase: true },
+              replaceText: 'secret',
+            },
+          },
+        ],
+      });
+
+      const parsed = JSON.parse(result.content[0].text);
+      expect(parsed.replies).toEqual([
+        { replaceAllText: {} },
+        { createSlide: { objectId: 'slide-1' } },
+      ]);
+      expect(result.content[0].text).not.toContain('occurrencesChanged');
+    });
+
+    it('sends no writeControl without a requiredRevisionId', async () => {
+      mockSlidesAPI.presentations.batchUpdate.mockResolvedValue({ data: {} });
+
+      await slidesService.batchUpdate({
+        presentationId: 'presentation-1',
+        requests: [{ createSlide: { objectId: 'slide-1' } }],
+      });
+
+      expect(mockSlidesAPI.presentations.batchUpdate).toHaveBeenCalledWith({
+        presentationId: 'presentation-1',
+        requestBody: { requests: [{ createSlide: { objectId: 'slide-1' } }] },
+      });
+    });
   });
 
   describe('getImages', () => {
