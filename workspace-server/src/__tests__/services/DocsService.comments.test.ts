@@ -569,6 +569,41 @@ describe('DocsService Comments and Suggestions', () => {
     });
   });
 
+  describe('batchUpdate', () => {
+    it('sends requests with revision and suggestion controls', async () => {
+      mockDocsAPI.documents.batchUpdate.mockResolvedValue({
+        data: {
+          replies: [{ insertText: {} }],
+          writeControl: { requiredRevisionId: 'revision-2' },
+          suggestionResponses: [{ createdSuggestionIds: ['suggestion-1'] }],
+        },
+      });
+
+      const result = await docsService.batchUpdate({
+        documentId: 'https://docs.google.com/document/d/document-1/edit',
+        requests: [{ insertText: { text: 'Hello', location: { index: 1 } } }],
+        requiredRevisionId: 'revision-1',
+        suggest: true,
+      });
+
+      expect(mockDocsAPI.documents.batchUpdate).toHaveBeenCalledWith({
+        documentId: 'document-1',
+        requestBody: {
+          requests: [{ insertText: { text: 'Hello', location: { index: 1 } } }],
+          writeControl: {
+            requiredRevisionId: 'revision-1',
+            writeMode: 'SUGGEST',
+          },
+        },
+      });
+      expect(JSON.parse(result.content[0].text)).toEqual({
+        replies: [{ insertText: {} }],
+        revisionId: 'revision-2',
+        suggestionIds: ['suggestion-1'],
+      });
+    });
+  });
+
   describe('getStructure', () => {
     const structuredDoc = {
       data: {
@@ -695,6 +730,7 @@ describe('DocsService Comments and Suggestions', () => {
       );
       const parsed = JSON.parse(result.content[0].text);
       expect(parsed.title).toBe('Plan');
+      expect(parsed.revisionId).toBe('revision-1');
       expect(parsed.tabs).toHaveLength(2);
       expect(parsed.tabs[0].paragraphs).toEqual([
         {
@@ -830,6 +866,7 @@ describe('DocsService Comments and Suggestions', () => {
       const docWith = (...content: object[]) => ({
         data: {
           title: 'Plan',
+          revisionId: 'revision-1',
           tabs: [
             {
               tabProperties: { tabId: 't.0', title: 'Tab 1' },
