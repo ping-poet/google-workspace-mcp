@@ -472,6 +472,29 @@ async function main() {
   );
 
   registerTool(
+    'docs.batchUpdate',
+    {
+      description:
+        'Applies a batch of Google Docs API requests in one call. Send requests built from a recent docs.getStructure result and optionally provide its revisionId as requiredRevisionId. Cell values, images and other requests may be refused by the gateway.',
+      inputSchema: {
+        documentId: z.string().describe('The ID or URL of the document.'),
+        requests: z
+          .array(z.record(z.string(), z.unknown()))
+          .describe('Google Docs API batchUpdate request objects.'),
+        requiredRevisionId: z
+          .string()
+          .optional()
+          .describe('Revision ID from docs.getStructure.'),
+        suggest: z
+          .boolean()
+          .optional()
+          .describe('Write the edits as suggestions instead of direct edits.'),
+      },
+    },
+    docsService.batchUpdate,
+  );
+
+  registerTool(
     'docs.formatText',
     {
       description:
@@ -646,6 +669,27 @@ async function main() {
       },
     },
     slidesService.getImages,
+  );
+
+  registerTool(
+    'slides.batchUpdate',
+    {
+      description:
+        'Applies a batch of Google Slides API requests in one call. Send requests built from a recent slides.getMetadata result and optionally provide its revisionId as requiredRevisionId. Images are not included in a batch.',
+      inputSchema: {
+        presentationId: z
+          .string()
+          .describe('The ID or URL of the presentation.'),
+        requests: z
+          .array(z.record(z.string(), z.unknown()))
+          .describe('Google Slides API batchUpdate request objects.'),
+        requiredRevisionId: z
+          .string()
+          .optional()
+          .describe('Revision ID from slides.getMetadata.'),
+      },
+    },
+    slidesService.batchUpdate,
   );
 
   registerTool(
@@ -1138,6 +1182,21 @@ async function main() {
       ...readOnlyToolProps,
     },
     sheetsService.getMetadata,
+  );
+
+  registerTool(
+    'sheets.batchUpdate',
+    {
+      description:
+        'Applies a batch of Google Sheets API structure and formatting requests in one call. The Sheets API has no revision guard; read the range again before a change that depends on its contents. Cell values and formulas are not included in a batch.',
+      inputSchema: {
+        spreadsheetId: z.string().describe('The ID or URL of the spreadsheet.'),
+        requests: z
+          .array(z.record(z.string(), z.unknown()))
+          .describe('Google Sheets API batchUpdate request objects.'),
+      },
+    },
+    sheetsService.batchUpdate,
   );
 
   const cellValues = z

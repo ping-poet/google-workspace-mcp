@@ -196,6 +196,26 @@ export class SheetsService {
     }
   };
 
+  public batchUpdate = async ({
+    spreadsheetId,
+    requests,
+  }: {
+    spreadsheetId: string;
+    requests: sheets_v4.Schema$Request[];
+  }) => {
+    try {
+      const id = extractDocId(spreadsheetId) || spreadsheetId;
+      const sheets = await this.getSheetsClient();
+      const response = await sheets.spreadsheets.batchUpdate({
+        spreadsheetId: id,
+        requestBody: { requests },
+      });
+      return this.jsonResult({ replies: response.data.replies });
+    } catch (error) {
+      return this.errorResult('sheets.batchUpdate', error);
+    }
+  };
+
   public getMetadata = async ({ spreadsheetId }: { spreadsheetId: string }) => {
     logToFile(
       `[SheetsService] Starting getMetadata for spreadsheet: ${spreadsheetId}`,

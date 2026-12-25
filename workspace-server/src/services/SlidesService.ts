@@ -229,12 +229,13 @@ export class SlidesService {
       const presentation = await slides.presentations.get({
         presentationId: id,
         fields:
-          'presentationId,title,slides(objectId),pageSize,notesMaster,masters,layouts',
+          'presentationId,title,revisionId,slides(objectId),pageSize,notesMaster,masters,layouts',
       });
 
       const metadata = {
         presentationId: presentation.data.presentationId,
         title: presentation.data.title,
+        revisionId: presentation.data.revisionId,
         slideCount: presentation.data.slides?.length || 0,
         slides:
           presentation.data.slides?.map(({ objectId }) => ({ objectId })) ?? [],
@@ -269,6 +270,56 @@ export class SlidesService {
       };
     }
   };
+
+  public batchUpdate = async ({
+    presentationId,
+    requests,
+    requiredRevisionId,
+  }: {
+    presentationId: string;
+    requests: slides_v1.Schema$Request[];
+    requiredRevisionId?: string;
+  }) => {
+    try {
+      const id = extractDocId(presentationId) || presentationId;
+      const slides = await this.getSlidesClient();
+      const response = await slides.presentations.batchUpdate({
+        presentationId: id,
+        requestBody: {
+          requests,
+          ...(requiredRevisionId
+            ? { writeControl: { requiredRevisionId } }
+            : {}),
+        },
+      });
+      const replies = response.data.replies?.map((reply) => {
+        if (!reply.replaceAllText) return reply;
+        const { occurrencesChanged: _, ...replaceAllText } =
+          reply.replaceAllText;
+        return { ...reply, replaceAllText };
+      });
+      return this.formatResult({
+        replies,
+        revisionId: response.data.writeControl?.requiredRevisionId,
+      });
+    } catch (error) {
+      return this.formatError(
+        'slides.batchUpdate',
+        this.staleRevisionError(error),
+      );
+    }
+  };
+
+  private staleRevisionError(error: unknown): unknown {
+    const response = (error as { response?: { status?: number } })?.response;
+    const message = error instanceof Error ? error.message : String(error);
+    if (response?.status === 400 && /revision/i.test(message)) {
+      return new Error(
+        'The file changed since the revision this batch was built from. Nothing was changed. Read it again with slides_getMetadata (or docs_getStructure), rebuild the batch from what it says now, and send it with the new revision ID.',
+      );
+    }
+    return error;
+  }
 
   private async downloadToLocal(url: string, localPath: string) {
     logToFile(`[SlidesService] Downloading from ${url} to ${localPath}`);
