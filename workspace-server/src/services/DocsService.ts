@@ -1086,7 +1086,9 @@ export class DocsService {
         throw new Error('findText must not be empty.');
       }
       if (range && range.endIndex <= range.startIndex) {
-        throw new Error('range.endIndex must be greater than range.startIndex.');
+        throw new Error(
+          'range.endIndex must be greater than range.startIndex.',
+        );
       }
 
       const id = extractDocId(documentId) || documentId;

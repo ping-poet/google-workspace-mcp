@@ -443,9 +443,15 @@ async function main() {
         documentId: z.string().describe('The ID of the document to modify.'),
         range: z
           .object({
-            startIndex: z.number().int().describe('The start index of the range.'),
+            startIndex: z
+              .number()
+              .int()
+              .describe('The start index of the range.'),
             endIndex: z.number().int().describe('The exclusive end index.'),
-            tabId: z.string().optional().describe('The tab containing the range.'),
+            tabId: z
+              .string()
+              .optional()
+              .describe('The tab containing the range.'),
           })
           .optional(),
         findText: z
