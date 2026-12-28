@@ -118,6 +118,7 @@ When a feature group is disabled:
 - `docs.create`
 - `docs.writeText`
 - `docs.replaceText`
+- `docs.deleteText`
 - `docs.formatText`
 - `docs.addComment`
 - `docs.acceptSuggestion`

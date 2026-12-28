@@ -72,6 +72,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       'docs.create',
       'docs.writeText',
       'docs.replaceText',
+      'docs.deleteText',
       'docs.formatText',
       'docs.addComment',
       'docs.acceptSuggestion',
