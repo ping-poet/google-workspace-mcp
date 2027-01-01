@@ -6,7 +6,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const archiver = require('archiver');
+const { TarArchive } = require('archiver');
 const argv = require('minimist')(process.argv.slice(2));
 
 const deleteFilesByExtension = (dir, ext) => {
@@ -130,7 +130,7 @@ const main = async () => {
 
   // Create the archive
   const output = fs.createWriteStream(path.join(releaseDir, archiveName));
-  const archive = archiver('tar', {
+  const archive = new TarArchive({
     gzip: true,
   });
 
